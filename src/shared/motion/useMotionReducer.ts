@@ -72,6 +72,21 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
   const motion = useSharedValue(restingMotion(initialPositions))
   const drawn = useSharedValue(initialPositions)
 
+  // The renders asked of React so far (renderState), and the last state handed to it, so a render
+  // that changes nothing isn't counted. After each commit the UI thread is told the latest is on
+  // screen (`shown`), one task later, after Skia has recorded the scene and asked for its mapper: UI
+  // jobs run in order, so by then the canvas follows `drawn` again. Steps queued after a render was
+  // asked for wait for it (MotionStep.waitFor), so the drawing never runs ahead of what the canvas
+  // can show.
+  const rendersRef = useRef(0)
+  const requestedRef = useRef(state)
+  const shown = useSharedValue(0)
+  useEffect(() => {
+    const seq = rendersRef.current
+    const timer = setTimeout(() => shown.set(seq), 0)
+    return () => clearTimeout(timer)
+  })
+
   const pacingRef = useRef<Pacing>({ timing: restingTiming(), lastStepAt: null, playMs: 0, due: [] })
   const fallbackRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const listenersRef = useRef(new Set<(state: S) => void>())
@@ -82,12 +97,20 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
     fallbackRef.current = null
   }, [])
 
+  // Hands React the live state, counted as a render asked for (see rendersRef) if it's new.
+  const renderState = useCallback(() => {
+    if (requestedRef.current === liveRef.current) return
+    requestedRef.current = liveRef.current
+    rendersRef.current += 1
+    setState(liveRef.current)
+  }, [])
+
   // Renders the live state, and with it every change still waiting.
   const renderNow = useCallback(() => {
     pacingRef.current.due = []
     clearFallback()
-    setState(liveRef.current)
-  }, [clearFallback])
+    renderState()
+  }, [clearFallback, renderState])
 
   useEffect(() => clearFallback, [clearFallback])
 
@@ -119,9 +142,10 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
       const changed = next !== prev
       const ms = changed && jumps?.(prev, next) ? 0 : dt * FRAME_MS
       const at = positions(next)
+      const waitFor = rendersRef.current
       motion.modify((m) => {
         'worklet'
-        return queueStep(m, at, ms)
+        return queueStep(m, at, ms, waitFor)
       })
 
       const pacing = pacingRef.current
@@ -138,13 +162,13 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
         if (waiting.length === 0) renderNow()
         else {
           pacing.due = waiting
-          setState(liveRef.current)
+          renderState()
         }
       }
 
       listenersRef.current.forEach((listener) => listener(next))
     },
-    [motion, renderNow]
+    [motion, renderNow, renderState]
   )
 
   const live = useCallback(() => liveRef.current, [])
@@ -162,11 +186,11 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
   const onFrame = useCallback(
     (frame: FrameInfo) => {
       'worklet'
-      const next = advanceMotion(motion.get(), Math.min(frame.timeSincePreviousFrame ?? 0, MOTION_MAX_FRAME_MS))
+      const next = advanceMotion(motion.get(), Math.min(frame.timeSincePreviousFrame ?? 0, MOTION_MAX_FRAME_MS), shown.get())
       motion.set(next)
       if (next.at !== drawn.get()) drawn.set(next.at)
     },
-    [motion, drawn]
+    [motion, drawn, shown]
   )
   useFrameCallback(onFrame)
 

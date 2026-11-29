@@ -51,7 +51,7 @@ App Review flagged LightCycles, Snake and Solitaire as spam (too many similar ap
 ```bash
 npm run lint          # expo lint .
 npm run fix            # expo lint . --fix
-npm test               # Jest (63 suites, 803 tests)
+npm test               # Jest (65 suites, 818 tests)
 npm run test:watch     # Jest --watchAll
 npm run typecheck      # tsc
 npm run verify         # lint + test + typecheck
@@ -590,3 +590,39 @@ Jay, on Air Hockey's loadout: an open dial's menu said nothing about what it pic
 ## Seat buttons name their seats (2026-11-25)
 
 Jay, on the loadout's P1 and MEDIUM buttons: "Should these have labels too?" Yes, upstream, as the stats screen's PLAYER and GAME pickers: `@tastic/shell` 0.20.0 captions every seat button, PLAYER over seat 1's on Home and in a one-person loadout, PLAYER 1 and PLAYER 2 over 2 Player's halves, and OPPONENT over player 1's opponent button (true of the CPU, Solo and Player alike), on `@tastic/profile` 0.29.0 (`ProfilePicker`'s `caption`) and `@tastic/hud` 0.40.0 (`PlayerSetupPanel`'s). No code here. Checked on the web dev server with packed builds at 390x844: PLAYER / P1 beside OPPONENT / MEDIUM in Box Hockey's loadout; with Player picked, PLAYER 1 / P1 and OPPONENT / PLAYER in player 1's half and PLAYER 2 / P2 turned to face player 2; set back to the CPU on Medium afterward; Home's seat button read as PLAYER, P1; no console errors in a fresh tab. Not checked: a device. The profile bump moves the iOS fingerprint (`cc51cc67`; Android stays `80874088`), so it rides the next native build, already required.
+
+## Android performance on the LG Stylo 6 (2026-11-29)
+
+Jay: "get pucktastic smooth as butter and as efficient as possible". Measured on his LG Stylo 6 (LM-Q730, Android 10, Helio P35, PowerVR GE8320, 1080x2460 at 60 Hz, light mode, sound off) with the `android-perf-usb` skill: a local Gradle release build as `com.infinitetoken.boxhockey.perf` ("PuckTastic Perf", profileable, expo-updates off) with harness bundles swapped in (the pack's save written on every cold start: sound off, every guide seen, seat 2 the CPU), then `dumpsys gfxinfo` framestats, SurfaceFlinger's present times for the board's layer, `screenrecord` with the puck tracked frame by frame, `simpleperf`, and React's profiling renderer. Everything below is JavaScript (both fingerprints unchanged), so it can ship as an OTA update. The perf app is still on the phone with the final bundle (`adb uninstall com.infinitetoken.boxhockey.perf` removes it).
+
+**What was slow and what changed:**
+
+1. **Home's hero kept bouncing under every match.** It ignored `active`, and on Android a Reanimated style change commits the whole Fabric tree, so the hidden bounce cost about 2.5 ms of the main thread every frame of a match (22% of it). `HeroTitle` now stops while `active` is false and picks up where it stopped, and the puck runs on React Native's own `Animated` with the native driver (one native-looped 0 to 1 trip mapped through a cosine, `BOUNCE_SAMPLES`; a looped *sequence* is run from JS and reset to the value's first value every trip, which the first try did). Home at rest: main thread 39% to 22% busy, still 60 fps. The bars' one-time slide-in stays on Reanimated. Pinned by `heroTitle.test.tsx`.
+2. **The CPU's shot planning froze the board.** `planAIShot` simulates every candidate shot with the real physics: 0.64 to 0.78 s of solid JS per Medium shot on the Stylo (Hard about 4 times that), and the mid-slide intercept planned *while the puck slid*, so the physics stopped and the puck froze, then jumped. `createShotPlanner` works the same search a slice at a time (the same candidates, Math.random drawn only at the end, so a sliced plan is the whole plan: 144 plans compared, and `aiOpponent.test.ts`), and `useAIOpponent` runs it as zero-delay tasks (`planInSlices`: 12 ms slices at rest, 4 ms while the puck slides). The think delay runs from the start of the turn, planning included. `planAIShot` stays for the tests and the screenshot seed.
+3. **Every bounce re-rendered the whole play screen,** 10 to 36 ms of the JS thread each on the Stylo (the chips, the closed dialogs, the board), long enough for the drawn puck to run out of steps and stand still a frame, then jump. The boards are memoized (Box Hockey's skips a change of the rendered puck alone while it just slides; the paddle board's ignores broken bricks, see 5), and the chips and dialogs come memoized from `src/shared/matchChrome.ts` with stable props (`useCallback`/`useMemo`). The React Compiler isn't on in this app (no `experiments.reactCompiler`), so this has to be by hand.
+4. **A board render froze the moving pieces for 3 or 4 frames.** Each one makes Skia record the whole scene again on the JS thread (5 to 40 ms on the Stylo: reading each animated value there is a synchronous trip to the UI thread) and start a new mapper on the UI thread later; until then the canvas showed the pieces where they were as it recorded. `useMotionReducer` counts the renders it asks for, tags each step queued after one (`MotionStep.waitFor`), and a task after each commit tells the UI thread which render is on screen (`shown`); the drawing doesn't start a step waiting for a later one (at most `MOTION_MAX_WAIT_MS`, 150), and having waited catches up by pace rather than skipping (`allowanceMs`). Tested in `motion.test.ts` ("waiting for a render").
+5. **Breaker's bricks:** each brick hit re-rendered the board (with 4's freeze). The board draws every brick with its visibility from a shared value of broken flags (`brokenBricks`, set as the render that broke one commits, when the drawn ball gets there), so a brick hit doesn't render the board.
+6. **The window was redrawn with every frame of a board.** A see-through Skia canvas is a TextureView, and each of its frames made Android redraw the whole window on the RenderThread (4 to 5 ms a frame, a third of a core). Every board now draws on `src/shared/BoardCanvas.tsx`: on Android, unless the board sits in a turned view (the paddle court in a tall window, Air Hockey's rink in a wide one), the canvas is opaque, painting the screen's background itself, so Skia draws on a SurfaceView the system composes by itself. A SurfaceView is black until Skia first draws, and Skia records a canvas's scene a while after the screen commits (about 2 s on the Stylo as a match opens; the board was blank that long before too), so the canvas sits under a cover in the background color, lifted by the UI thread a few frames after the view is laid out and Skia's own renderer has committed the scene (`SceneProbe`), and again for a moment when the app comes back to the front. Checked: no black frame opening a match, leaving it, or returning from the background. Pinned by `boardRendering.test.ts` (every board on BoardCanvas, memoized, turned where it is, chrome from matchChrome).
+
+**Measured** (before, then after):
+
+| | Before | After |
+| --- | --- | --- |
+| Box Hockey, a pulse on the board at rest (all threads) | 105% of a core: main 72%, RenderThread 32% | 52%: main 52%, RenderThread idle |
+| Box Hockey, the CPU's turn | 0.6 to 0.8 s JS freeze a shot (Medium) | sliced, no stall |
+| Air Hockey rally, frames the puck stood still mid-motion | 12 in 232 | 1 in 264 |
+| Paddles rallies, the same | 6 in 520 | 1 in 663 |
+| Breaker, a brick hit | ball frozen 3 frames, then jumped | glides through |
+| Home at rest | main 39%, RenderThread 58% | main 22%, RenderThread 64% (unchanged) |
+
+Frames presented stayed at 60 fps while things move, before and after: the gains are the hitches and the CPU.
+
+**Not fixed, for Jay:**
+
+- **Sound pools freeze a match's start.** `@rific/feedback-press`'s `useGatedAudioPool` builds its whole pool at mount whether sound is on or off: Box Hockey's 9 clips are 40 ExoPlayers, about 50 ms each on the Stylo, 2.35 s of the JS thread in one task about 5 s into every match (the face-off countdown stops meanwhile); Air Hockey's 12 about 0.6 s. Needs the package: build nothing while sound is off, one player per clip to begin with and more only when they overlap, each in its own task.
+- **The face-off puck sits on the center divider.** On Classic its spot (the board's center) is inside the divider's middle wall segment, so the knock's first physics step pushes it out: 29 to 40 dp in one frame, on every phone. A physics question (where the puck rests, or letting it leave the divider without the push), not a rendering one.
+- **Home's bounce redraws the whole window forever:** about two thirds of a core on the Stylo's RenderThread while Home is up (the rows in a hardware layer and the fading scroll view's mask were both tried, no change). Stopping it after a few bounces is a design call.
+- **The board is blank for about 2 s as a match opens** on the Stylo: the JS thread mounting the screen (renders of 100 to 200 ms), then Skia recording. Not looked into further.
+- **Skia's own drawing** is now the main thread's work (about 6 ms a frame on the Stylo), a share of it Ganesh triangulating the board's anti-aliased paths (creases, score arcs) every frame, which it doesn't cache. Drawing the still parts of a board once into an image (HexFleet's `rasterize`) would cut it.
+
+**Not checked:** a newer Android phone, the iPhone, dark mode, 2 Player, a tablet (the turned and unturned canvases there), Gravity and Gauntlet boards.

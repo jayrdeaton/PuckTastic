@@ -1,9 +1,9 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { Canvas, Circle, Group, Line, Path, Rect, Skia, SkPath, vec } from '@shopify/react-native-skia'
+import { Circle, Group, Line, Path, Rect, Skia, SkPath, vec } from '@shopify/react-native-skia'
 import { computeGoalWedges } from '@tastic/physics'
 import { GoalDoorFlash, ScoreWedges, ZoneLine } from '@tastic/sprites/hockey'
 import { CelebrationRings, Disc, GoalPost, ObstacleRect } from '@tastic/sprites/shapes'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cancelAnimation, Easing, interpolateColor, SharedValue, useDerivedValue, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
 
@@ -12,6 +12,7 @@ import { AimIndicator, BoardLayout, ControlScheme, FaceoffState, GamePhase, Play
 import { faceoffZoneCenter, faceoffZoneRadius } from '@/games/boxhockey/utils/board'
 import { computeAimVector, computeTrajectory, TrajectoryPoint } from '@/games/boxhockey/utils/physics'
 import { stickBladeRadius } from '@/games/boxhockey/utils/stick'
+import { BoardCanvas } from '@/shared/BoardCanvas'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
 
 import { GravityWellMarker } from './GravityWellMarker'
@@ -317,7 +318,19 @@ export interface BoardProps {
   friction: number
 }
 
-export default function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, isIntercepting, puckInterceptable, lastScoredGoal, scores, scoreToWin, goalDoorHitCount, lastGoalDoorSide, faceoff, tripleTap, controlScheme, coinFlipStarted, showWalls, previewLengthPx, shotPreviewLength, friction }: BoardProps) {
+// Whether the puck is just sliding: a shot under way that nobody is reaching for. The board draws it
+// from `drawn` then and shows nothing hung off the rendered puck (the aim, the stick, the trajectory).
+function sliding(props: BoardProps): boolean {
+  return props.phase === 'simulating' && !props.isIntercepting && !props.puckInterceptable
+}
+
+// Memoized: the board renders only when something it shows has changed. Mid-slide the play screen
+// renders for things the board doesn't draw (a bounce's sound), each time with the puck somewhere new,
+// so a change of the rendered puck alone is skipped while it slides. Each render skipped is Skia not
+// recording the whole scene again, and the JS thread back to stepping sooner.
+export default memo(Board, (prev, next) => (Object.keys(next) as (keyof BoardProps)[]).every((key) => prev[key] === next[key] || (key === 'puck' && sliding(prev) && sliding(next))))
+
+function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, isIntercepting, puckInterceptable, lastScoredGoal, scores, scoreToWin, goalDoorHitCount, lastGoalDoorSide, faceoff, tripleTap, controlScheme, coinFlipStarted, showWalls, previewLengthPx, shotPreviewLength, friction }: BoardProps) {
   const { x, y, width, height, goalLeft, goalRight, wallThickness, puckRadius, obstacles, gravityWells, goalPosts, wallPosts } = board
 
   const goalAbsLeft = x + goalLeft
@@ -1221,7 +1234,7 @@ export default function Board({ board, puck, drawn, aim, phase, currentPlayer, a
 
   return (
     <View style={[styles.container, topBleedStyle]}>
-      <Canvas style={StyleSheet.absoluteFill}>
+      <BoardCanvas background={dark ? '#000000' : '#FFFFFF'}>
         {/* Shifts everything below back down by topBleed so it lands exactly where it always has
             on screen - the View/Canvas above are topBleed pixels taller (bled upward past the
             container's original top edge, see topBleed's own comment), so their local (0,0) is
@@ -1624,7 +1637,7 @@ export default function Board({ board, puck, drawn, aim, phase, currentPlayer, a
             </Group>
           )}
         </Group>
-      </Canvas>
+      </BoardCanvas>
     </View>
   )
 }

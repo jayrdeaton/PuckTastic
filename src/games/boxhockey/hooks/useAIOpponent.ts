@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 
 import { CONTROL_SCHEME_SIGN, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, STICK_VELOCITY_SCALE } from '@/games/boxhockey/constants/game'
 import { BoardLayout, ControlScheme, GameState, Player, PuckState } from '@/games/boxhockey/types'
-import { AIDifficulty, planAIShot, randomAIThinkDelayMs, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
+import { AIDifficulty, createShotPlanner, PlannedShot, randomAIThinkDelayMs, randomInterceptReactionMs, ShotPlanner } from '@/games/boxhockey/utils/aiOpponent'
 import { planStickSwing } from '@/games/boxhockey/utils/stick'
 
 interface AIControls {
@@ -26,6 +26,25 @@ const STICK_SWING_PAUSE_MS = 150
 const STICK_SWING_STEP_MS = 16
 
 type After = (ms: number, fn: () => void) => void
+
+// How long one slice of a shot plan may hold the JS thread (see planInSlices), in ms: longer with the
+// puck at rest, when nothing waits on the JS thread, than while it slides, when the game loop's
+// physics steps have to keep landing every frame.
+const PLAN_SLICE_AT_REST_MS = 12
+const PLAN_SLICE_SLIDING_MS = 4
+
+// Works a shot plan out a slice at a time, each slice its own JS task (a zero-delay timer, on the
+// same `after` as the rest of the CPU's turn, so a cleanup cancels it too), then hands the shot on.
+// One plan at once held the JS thread for 0.6 to 0.8 s on an LG Stylo 6 at Medium and longer at Hard,
+// with the board frozen meanwhile, a sliding puck included (2026-11-29). On a fast phone a plan is a
+// few ms either way.
+function planInSlices(planner: ShotPlanner, sliceMs: number, after: After, done: (shot: PlannedShot) => void): void {
+  const slice = () => {
+    if (planner.work(sliceMs)) done(planner.result())
+    else after(0, slice)
+  }
+  after(0, slice)
+}
 
 // Plays a 'stick' swing (see planStickSwing in utils/stick.ts) through the same tryAimStart/
 // aimUpdate/shoot contract a human finger uses: touch down behind the puck, swing through it, and
@@ -73,32 +92,6 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
     if (state.phase !== 'idle' || state.currentPlayer !== aiPlayer) return
 
     const puck = state.puck
-    const shot = planAIShot(puck, board, aiPlayer, difficulty, friction)
-    // Two separate magnitudes from the same shot.power now that drag distance and shot power are
-    // no longer the same quantity: dragMag is purely visual (how far the CPU's paddle animates
-    // toward, capped at MAX_STICK_PULLBACK_PIXELS - same cap Board.tsx's own stick uses); velMag is
-    // the actual shot magnitude fed into shoot(), capped at MAX_FLICK_VELOCITY. Using dragMag's old
-    // pixel-space cap for the shot itself would send the paddle's windup target thousands of pixels
-    // off-board while leaving the real shot correctly scaled, or vice versa - they must stay split.
-    const dragMag = shot.power * MAX_STICK_PULLBACK_PIXELS
-    const velMag = shot.power * MAX_FLICK_VELOCITY
-    // useGameState's STRIKE case multiplies whatever velocity is dispatched by this seat's own
-    // ControlScheme sign (see CONTROL_SCHEME_SIGN) before it becomes a launch vector - multiplying
-    // by that same sign here is what cancels it back out, so the CPU's shot always lands along its
-    // real intended direction (shot.fx, shot.fy) no matter which scheme this seat is set to. A
-    // 'push' CPU ends up dragging TOWARD its own target (mirroring a human swiping there by hand);
-    // a 'pull' one drags away from it, same as the original hardcoded `-shot.fx` did.
-    const sign = CONTROL_SCHEME_SIGN[controlScheme[aiPlayer]]
-    const dragX = sign * shot.fx * dragMag
-    const dragY = sign * shot.fy * dragMag
-    const targetX = puck.x + dragX
-    const targetY = puck.y + dragY
-    // Constant for the whole windup, not ramped - the CPU has no per-frame gesture noise to smooth
-    // out the way a human's live velocity reading does, so its own stick/chevron preview can just
-    // read its true intended power from the first windup frame on.
-    const velX = sign * shot.fx * velMag
-    const velY = sign * shot.fy * velMag
-
     // Every scheduled step, including ones chained from inside an earlier step's callback, lands
     // in this same array - so the cleanup below reliably cancels the rest of an in-flight sequence
     // (e.g. a human grabbing the puck mid-"think") no matter which step it's currently on.
@@ -107,16 +100,47 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
       timers.push(setTimeout(fn, ms))
     }
 
-    after(randomAIThinkDelayMs(difficulty), () => {
-      if (controlScheme[aiPlayer] === 'stick') {
-        scheduleStickSwing(after, () => puck, shot.fx, shot.fy, shot.power, board, { tryAimStart, aimUpdate, shoot })
-        return
-      }
-      if (!tryAimStart(puck.x, puck.y)) return
-      after(WINDUP_STEP_MS, () => aimUpdate(puck.x + dragX * 0.55, puck.y + dragY * 0.55, velX, velY))
-      after(WINDUP_STEP_MS * 2, () => aimUpdate(targetX, targetY, velX, velY))
-      after(WINDUP_STEP_MS * 2 + RELEASE_PAUSE_MS, () => shoot(dragX, dragY, velX, velY))
-    })
+    // The "thinking" pause runs from the start of the turn, planning included: a plan that takes
+    // longer than it (a slow phone, Hard) shoots as soon as it's done.
+    const startedAt = Date.now()
+    const takeShot = (shot: PlannedShot) => {
+      // Two separate magnitudes from the same shot.power now that drag distance and shot power are
+      // no longer the same quantity: dragMag is purely visual (how far the CPU's paddle animates
+      // toward, capped at MAX_STICK_PULLBACK_PIXELS - same cap Board.tsx's own stick uses); velMag is
+      // the actual shot magnitude fed into shoot(), capped at MAX_FLICK_VELOCITY. Using dragMag's old
+      // pixel-space cap for the shot itself would send the paddle's windup target thousands of pixels
+      // off-board while leaving the real shot correctly scaled, or vice versa - they must stay split.
+      const dragMag = shot.power * MAX_STICK_PULLBACK_PIXELS
+      const velMag = shot.power * MAX_FLICK_VELOCITY
+      // useGameState's STRIKE case multiplies whatever velocity is dispatched by this seat's own
+      // ControlScheme sign (see CONTROL_SCHEME_SIGN) before it becomes a launch vector - multiplying
+      // by that same sign here is what cancels it back out, so the CPU's shot always lands along its
+      // real intended direction (shot.fx, shot.fy) no matter which scheme this seat is set to. A
+      // 'push' CPU ends up dragging TOWARD its own target (mirroring a human swiping there by hand);
+      // a 'pull' one drags away from it, same as the original hardcoded `-shot.fx` did.
+      const sign = CONTROL_SCHEME_SIGN[controlScheme[aiPlayer]]
+      const dragX = sign * shot.fx * dragMag
+      const dragY = sign * shot.fy * dragMag
+      const targetX = puck.x + dragX
+      const targetY = puck.y + dragY
+      // Constant for the whole windup, not ramped - the CPU has no per-frame gesture noise to smooth
+      // out the way a human's live velocity reading does, so its own stick/chevron preview can just
+      // read its true intended power from the first windup frame on.
+      const velX = sign * shot.fx * velMag
+      const velY = sign * shot.fy * velMag
+
+      after(Math.max(0, randomAIThinkDelayMs(difficulty) - (Date.now() - startedAt)), () => {
+        if (controlScheme[aiPlayer] === 'stick') {
+          scheduleStickSwing(after, () => puck, shot.fx, shot.fy, shot.power, board, { tryAimStart, aimUpdate, shoot })
+          return
+        }
+        if (!tryAimStart(puck.x, puck.y)) return
+        after(WINDUP_STEP_MS, () => aimUpdate(puck.x + dragX * 0.55, puck.y + dragY * 0.55, velX, velY))
+        after(WINDUP_STEP_MS * 2, () => aimUpdate(targetX, targetY, velX, velY))
+        after(WINDUP_STEP_MS * 2 + RELEASE_PAUSE_MS, () => shoot(dragX, dragY, velX, velY))
+      })
+    }
+    planInSlices(createShotPlanner(puck, board, aiPlayer, difficulty, friction), PLAN_SLICE_AT_REST_MS, after, takeShot)
 
     return () => {
       timers.forEach(clearTimeout)
@@ -156,16 +180,16 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
       timers.push(setTimeout(fn, ms))
     }
 
-    after(randomInterceptReactionMs(difficulty), () => {
-      // Re-planned HERE, against the freshest puck available, rather than at the top of this
-      // effect - the puck keeps coasting for the whole reaction delay by design (that's the
-      // entire feature), so planning against whatever position triggered eligibility would already
-      // be stale by the time this fires. The subsequent ~360ms windup below can still drift a
-      // little further (accepted, documented limitation - see PLAN); shot.fx/fy/power is a
-      // direction/magnitude, not a target position, so the ACTUAL shot vector is unaffected either
-      // way, only the cosmetic paddle-pullback target below.
-      const freshPuck: PuckState = live().puck
-      const shot = planAIShot(freshPuck, board, aiPlayer, difficulty, friction)
+    // Planned against the freshest puck available, once the reaction delay is up, rather than at
+    // the top of this effect - the puck keeps coasting for the whole reaction delay by design (that's
+    // the entire feature), so planning against whatever position triggered eligibility would already
+    // be stale by the time this fires. The plan is worked in short slices while the puck slides
+    // (planInSlices), so the board keeps moving; on a slow phone it can take a second, and the puck
+    // goes on meanwhile, which is why the windup below reads the live puck. The subsequent ~360ms
+    // windup can still drift a little further (accepted, documented limitation - see PLAN);
+    // shot.fx/fy/power is a direction/magnitude, not a target position, so the ACTUAL shot vector is
+    // unaffected either way, only the cosmetic paddle-pullback target below.
+    const takeShot = (shot: PlannedShot) => {
       if (controlScheme[aiPlayer] === 'stick') {
         scheduleStickSwing(after, () => live().puck, shot.fx, shot.fy, shot.power, board, { tryAimStart, aimUpdate, shoot })
         return
@@ -178,11 +202,13 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
       const velX = sign * shot.fx * velMag
       const velY = sign * shot.fy * velMag
 
+      const freshPuck: PuckState = live().puck
       if (!tryAimStart(freshPuck.x, freshPuck.y)) return
       after(WINDUP_STEP_MS, () => aimUpdate(live().puck.x + dragX * 0.55, live().puck.y + dragY * 0.55, velX, velY))
       after(WINDUP_STEP_MS * 2, () => aimUpdate(live().puck.x + dragX, live().puck.y + dragY, velX, velY))
       after(WINDUP_STEP_MS * 2 + RELEASE_PAUSE_MS, () => shoot(dragX, dragY, velX, velY))
-    })
+    }
+    after(randomInterceptReactionMs(difficulty), () => planInSlices(createShotPlanner(live().puck, board, aiPlayer, difficulty, friction), PLAN_SLICE_SLIDING_MS, after, takeShot))
 
     return () => {
       timers.forEach(clearTimeout)

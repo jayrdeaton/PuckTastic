@@ -245,6 +245,76 @@ describe('advanceMotion', () => {
     expect(behindMs).toBeLessThanOrEqual(MOTION_LAG_MS + FRAME_MS + 1)
   })
 
+  describe('waiting for a render (MotionStep.waitFor)', () => {
+    // Steps queued after the JS thread asked React for render number `waitFor`.
+    const waiting = (motion: Motion, xs: number[], waitFor: number) => xs.reduce((m, x) => queueStep(m, at(x), FRAME_MS, waitFor), motion)
+    const runShown = (motion: Motion, frames: number, shown: number) => {
+      let m = motion
+      const xs: number[] = []
+      for (let f = 0; f < frames; f++) {
+        m = advanceMotion(m, FRAME_MS, shown)
+        xs.push(m.at[0])
+      }
+      return { motion: m, xs }
+    }
+
+    it('stands until the render is on screen, then glides on without jumping', () => {
+      // At rest, then a shot's steps, each 10px, all queued after render 3 was asked for.
+      let motion = waiting(restingMotion(at(0)), [10, 20, 30, 40, 50, 60], 3)
+      const held = runShown(motion, 4, 2)
+      expect(held.xs).toEqual([0, 0, 0, 0])
+      motion = held.motion
+      // Render 3 is on screen: it moves on from where it stood, a step's worth a frame or a little
+      // more as it catches up, never a jump.
+      const after = runShown(motion, 6, 3)
+      let last = 0
+      for (const x of after.xs) {
+        expect(x - last).toBeGreaterThan(0)
+        expect(x - last).toBeLessThanOrEqual(10 * 1.5)
+        last = x
+      }
+    })
+
+    it('stops at the last step before a render it hasn’t seen, mid-slide', () => {
+      let motion = steps(restingMotion(at(0)), [10, 20, 30])
+      motion = waiting(motion, [40, 50], 5)
+      const { xs } = runShown(motion, 10, 4)
+      expect(Math.max(...xs)).toBe(30)
+    })
+
+    it('goes on anyway once it has waited MOTION_MAX_WAIT_MS, and doesn’t wait again for the same render', () => {
+      const motion = waiting(restingMotion(at(0)), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120], 7)
+      const { xs } = runShown(motion, 30, 6)
+      // Stood for a while, then moved, and once moving never stood again.
+      const firstMove = xs.findIndex((x) => x > 0)
+      expect(firstMove).toBeGreaterThan(5)
+      expect(firstMove).toBeLessThan(12)
+      const moving = xs.slice(firstMove)
+      for (let i = 1; i < moving.length && moving[i - 1] < 120; i++) expect(moving[i]).toBeGreaterThan(moving[i - 1])
+    })
+
+    it('catches up by pace after a wait rather than skipping ahead', () => {
+      // A long wait for a render: steps keep landing meanwhile, more than MOTION_MAX_BEHIND_MS of them.
+      let motion = waiting(
+        restingMotion(at(0)),
+        Array.from({ length: 9 }, (_, i) => (i + 1) * 10),
+        2
+      )
+      motion = runShown(motion, 7, 1).motion
+      const { xs } = runShown(motion, 10, 2)
+      let last = 0
+      for (const x of xs) {
+        expect(x - last).toBeLessThanOrEqual(10 * 2.5)
+        last = x
+      }
+    })
+
+    it('never waits when told nothing of renders (the tests, a game with no board renders)', () => {
+      const motion = waiting(restingMotion(at(0)), [10, 20], 9)
+      expect(advanceMotion(motion, FRAME_MS).at[0]).toBeGreaterThan(0)
+    })
+  })
+
   it('keeps no more than 64 steps when nothing draws them, played from the oldest kept', () => {
     const motion = steps(
       restingMotion(at(0)),

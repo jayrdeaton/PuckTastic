@@ -1,5 +1,5 @@
 import { BoardLayout } from '@/games/boxhockey/types'
-import { AIDifficulty, planAIShot, randomAIThinkDelayMs, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
+import { AIDifficulty, createShotPlanner, planAIShot, randomAIThinkDelayMs, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
 import { stepPhysics } from '@/games/boxhockey/utils/physics'
 
 // A standard open board with no obstacles/wells - mirrors the fixture in physics.test.ts.
@@ -37,6 +37,48 @@ function simulate(vx: number, vy: number, board: BoardLayout) {
   }
   return null
 }
+
+// The same seeded Math.random for each plan compared, so their noise matches.
+function withRandom<T>(seed: number, fn: () => T): T {
+  const original = Math.random
+  let s = seed
+  Math.random = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
+  try {
+    return fn()
+  } finally {
+    Math.random = original
+  }
+}
+
+describe('createShotPlanner', () => {
+  const difficulties: AIDifficulty[] = ['easy', 'medium', 'hard']
+  const pucks = [puckAtCenter, { x: 60, y: 120, vx: 0, vy: 0 }, { x: 250, y: 430, vx: 2, vy: -1 }]
+
+  // useAIOpponent works a plan a slice at a time so the JS thread never holds for long (a whole
+  // Medium plan was 0.6 to 0.8 s on an LG Stylo 6): the plan has to be the same either way.
+  it.each(difficulties)('%s: a plan worked in slices is the plan worked all at once', (difficulty) => {
+    pucks.forEach((puck, i) => {
+      const whole = withRandom(11 + i, () => planAIShot(puck, openBoard, 2, difficulty))
+      const sliced = withRandom(11 + i, () => {
+        const planner = createShotPlanner(puck, openBoard, 2, difficulty)
+        let slices = 0
+        while (!planner.work(0)) slices++
+        expect(slices).toBeGreaterThan(0)
+        return planner.result()
+      })
+      expect(sliced).toEqual(whole)
+    })
+  })
+
+  it('says when it is done, and has no result before', () => {
+    const planner = createShotPlanner(puckAtCenter, openBoard, 2, 'medium')
+    expect(planner.work(0)).toBe(false)
+    expect(() => planner.result()).toThrow()
+    expect(planner.work(Infinity)).toBe(true)
+    expect(planner.work(0)).toBe(true)
+    expect(planner.result().power).toBeGreaterThan(0)
+  })
+})
 
 describe('planAIShot', () => {
   const difficulties: AIDifficulty[] = ['easy', 'medium', 'hard']

@@ -4,9 +4,9 @@ import { Button, useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
 import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { useBackgroundPause, useSettledWindowDimensions } from '@tastic/core'
-import { ConfirmDialog, MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
-import { liveplayActions, MatchChips, safeBack, SettingsDialog, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
+import { liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { Icon, Text } from 'react-native-paper'
@@ -26,6 +26,7 @@ import { DEFAULT_SETTINGS } from '@/games/boxhockey/redux/settingsSlice'
 import { BoardLayout, GameMode, GamePhase, Player } from '@/games/boxhockey/types'
 import { computeBoardLayout, faceoffZoneCenter, faceoffZoneCenters, faceoffZoneRadius } from '@/games/boxhockey/utils/board'
 import { seatToastSpots } from '@/games/boxhockey/utils/seatToastSpots'
+import { ConfirmDialog, MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
@@ -227,8 +228,8 @@ export default function GameScreen() {
   // Per-player color pair, shared by the Game Over and quit-confirmation overlays below so a
   // given player's number/name reads in their own color everywhere on this screen, not just on
   // the board itself.
-  const playerColor: Record<Player, string> = { 1: themeColors.primary, 2: themeColors.secondary }
-  const playerOnColor: Record<Player, string> = { 1: themeColors.onPrimary, 2: themeColors.onSecondary }
+  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
+  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
   const loser: Player = winner === 1 ? 2 : 1
 
@@ -835,6 +836,11 @@ export default function GameScreen() {
   const canIntercept = phase === 'simulating' && otherPlayer(currentPlayer) !== aiPlayer && (interceptAim !== null || puckInterceptable)
   const gestureEnabled = ((phase === 'idle' || phase === 'aiming') && currentPlayer !== aiPlayer) || canIntercept
 
+  // Stable, so MatchOverlays (memoized) skips the renders play makes mid-shot.
+  const resetMatch = useCallback(() => resetGame(board), [resetGame, board])
+  const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
+  const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
+
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       {/* The OS status bar is hidden on this screen only (_layout.tsx's GAME_OPTIONS), not on
@@ -926,7 +932,7 @@ export default function GameScreen() {
       </View>
 
       {/* Back + settings chips live in MatchOverlays below, beside its dialogs (see its own comment). */}
-      <MatchOverlays phase={phase} scores={scores} winner={winner} loser={loser} playerColor={playerColor} playerOnColor={playerOnColor} twoPlayer={aiPlayer === null} onResetGame={() => resetGame(board)} confirmVisible={confirmVisible} cancelBack={cancelBack} settingsOpen={settingsOpen} onSettingsDismiss={() => setSettingsOpen(false)} onSettingsOpen={() => setSettingsOpen(true)} board={board} boardAreaMarginTop={boardAreaMarginTop} atComputer={atComputer} onBackPress={requestBack} onQuitMatch={quitMatch} backgroundPaused={backgroundPaused} onResume={resume} />
+      <MatchOverlays phase={phase} scores={scores} winner={winner} loser={loser} playerColor={playerColor} playerOnColor={playerOnColor} twoPlayer={aiPlayer === null} onResetGame={resetMatch} confirmVisible={confirmVisible} cancelBack={cancelBack} settingsOpen={settingsOpen} onSettingsDismiss={closeSettings} onSettingsOpen={openSettings} board={board} boardAreaMarginTop={boardAreaMarginTop} atComputer={atComputer} onBackPress={requestBack} onQuitMatch={quitMatch} backgroundPaused={backgroundPaused} onResume={resume} />
     </View>
   )
 }
@@ -967,8 +973,12 @@ interface MatchOverlaysProps {
 // Kept as its own sibling of the board/gesture tree above, so the board never re-renders for it - mirrors LightCycles'
 // identically-shaped MatchOverlays. The board is permanently 'faceToFace' (see GameScreen's own
 // comment above) and never turns, and nothing here turns for the device's hold either: the only turn
-// left is player 2's 180 on their own Game Over card and toasts (seatToastSpots).
-function MatchOverlays({ phase, scores, winner, loser, playerColor, playerOnColor, twoPlayer, onResetGame, confirmVisible, cancelBack, settingsOpen, onSettingsDismiss, onSettingsOpen, board, boardAreaMarginTop, atComputer, onBackPress, onQuitMatch, backgroundPaused, onResume }: MatchOverlaysProps) {
+// left is player 2's 180 on their own Game Over card and toasts (seatToastSpots). Memoized (GameScreen
+// hands it stable props), so a render play makes mid-shot (a bounce's sound, the puck slowing enough to
+// grab) skips it: see shared/matchChrome.ts.
+const MatchOverlays = memo(MatchOverlaysView)
+
+function MatchOverlaysView({ phase, scores, winner, loser, playerColor, playerOnColor, twoPlayer, onResetGame, confirmVisible, cancelBack, settingsOpen, onSettingsDismiss, onSettingsOpen, board, boardAreaMarginTop, atComputer, onBackPress, onQuitMatch, backgroundPaused, onResume }: MatchOverlaysProps) {
   // Each seat's half and reading angle, shared by 2 Player's Game Over cards and unlock toasts.
   const seatSpots = seatToastSpots(atComputer)
   // The Game Over card and the dialogs' score lines sit on @tastic/hud's OverlayCard, so their text

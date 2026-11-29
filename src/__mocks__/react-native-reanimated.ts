@@ -46,6 +46,7 @@ const Animated = {
   interpolateColor: () => '#000000',
   runOnUI: (fn: (...args: unknown[]) => unknown) => fn,
   useAnimatedRef: () => ({ current: null }),
+  useReducedMotion: () => false,
   measure: () => ({ x: 0, y: 0, width: 0, height: 0, pageX: 0, pageY: 0 }),
   scrollTo: jest.fn(),
   Easing: {

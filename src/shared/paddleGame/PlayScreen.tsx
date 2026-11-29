@@ -4,18 +4,20 @@ import { Button, useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
 import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { rotateInsets, useBackgroundPause, useOrientationState } from '@tastic/core'
-import { ConfirmDialog, MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
+import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
 import { ProfileChip } from '@tastic/profile'
-import { humanSeatsFor, liveplayActions, MatchChips, safeBack, SettingsDialog, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
+import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
 import { needsSharedNeutralZone } from '@tastic/split-screen'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Icon, Text } from 'react-native-paper'
+import { useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch } from 'react-redux'
 import type { Action, Dispatch } from 'redux'
 
 import { keepOnScreen } from '@/shared/keepOnScreen'
+import { ConfirmDialog, MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import Board from '@/shared/paddleGame/components/BoardHost'
 import KeyboardInputLayer from '@/shared/paddleGame/components/KeyboardInputLayer'
 import TiltInputLayer from '@/shared/paddleGame/components/TiltInputLayer'
@@ -193,6 +195,12 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   // The real hasProgress check, now that lives/bricks/scores actually exist to read. Once the match is
   // over (gameOver) its stats are already recorded and nothing is lost, so back exits at once, the
   // same as the Game Over card's own buttons.
+  // Which bricks are broken, for the board (memoized, so a brick breaking doesn't render it). Set as
+  // the render that broke one commits, which is when the ball is drawn there (useMotionReducer).
+  const brokenBricks = useSharedValue(bricks.map((b) => b.destroyed))
+  useEffect(() => {
+    brokenBricks.set(bricks.map((b) => b.destroyed))
+  }, [bricks, brokenBricks])
   const hasProgress = phase !== 'gameOver' && (isSolo ? lives < SOLO_LIVES || bricks.some((b) => b.destroyed) : scores[0] > 0 || scores[1] > 0)
   // See hasProgressRef's own comment above - mirrors hasProgress into it every render.
   useEffect(() => {
@@ -238,8 +246,8 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   // primary), so neither seat's card shows another seat's color (Jay, 2026-10-20).
   const { fg: cardFg, fgMuted } = useOverlayCardColors()
 
-  const playerColor: Record<Player, string> = { 1: themeColors.primary, 2: themeColors.secondary }
-  const playerOnColor: Record<Player, string> = { 1: themeColors.onPrimary, 2: themeColors.onSecondary }
+  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
+  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
   const loser: Player = winner === 1 ? 2 : 1
 
@@ -373,17 +381,25 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   // puck is live.
   const faceToFace = needsSharedNeutralZone(orientationMode, humanPlayers.length)
 
-  const progressMessage = isSolo ? (
-    <Text style={{ color: fgMuted }}>
-      {lives} {lives === 1 ? 'life' : 'lives'} · {bricks.filter((b) => b.destroyed).length} / {bricks.length} bricks
-    </Text>
-  ) : (
-    <>
-      <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-      <Text style={{ color: fgMuted }}> - </Text>
-      <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-    </>
+  // Memoized, as are the dialogs' callbacks, so the chips and dialogs skip the renders play makes (see
+  // shared/matchChrome.ts).
+  const progressMessage = useMemo(
+    () =>
+      isSolo ? (
+        <Text style={{ color: fgMuted }}>
+          {lives} {lives === 1 ? 'life' : 'lives'} · {bricks.filter((b) => b.destroyed).length} / {bricks.length} bricks
+        </Text>
+      ) : (
+        <>
+          <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
+          <Text style={{ color: fgMuted }}> - </Text>
+          <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
+        </>
+      ),
+    [isSolo, lives, bricks, scores, playerColor, fgMuted]
   )
+  const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
+  const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       {/* Board's own rotated container - see the rotation comment above for why, unlike
@@ -405,7 +421,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
           courtRotationStyle
         ]}
       >
-        <Board board={board} drawn={drawn} phase={phase} showWalls={desktopBoard} bricks={bricks} soloMode={isSolo} />
+        <Board board={board} drawn={drawn} phase={phase} showWalls={desktopBoard} bricks={bricks} brokenBricks={brokenBricks} soloMode={isSolo} turned={rotation !== 0} />
       </View>
 
       {/* Touch input - deliberately a SIBLING of the board's own rotated container, not nested
@@ -448,7 +464,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
       )}
 
       {/* Back + settings: the shell's MatchChips (see faceToFace above). */}
-      <MatchChips playing={phase === 'live'} faceToFace={faceToFace} onBack={requestBack} onSettings={() => setSettingsOpen(true)} />
+      <MatchChips playing={phase === 'live'} faceToFace={faceToFace} onBack={requestBack} onSettings={openSettings} />
 
       {/* Game Over overlay - solo has no opponent, so it gets its own branch entirely: lives > 0
           means every brick was cleared (a win), lives <= 0 means the player ran out (see
@@ -533,7 +549,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
       <ConfirmDialog visible={backgroundPaused} title='Paused' message={progressMessage} confirmLabel='Resume' cancelLabel='Quit' icon='pause-circle-outline' destructive={false} onConfirm={resume} onCancel={quitMatch} />
 
       {/* Upright: since @tastic/shell 0.5 the Settings dialog takes no turn of its own. */}
-      <SettingsDialog visible={settingsOpen} onDismiss={() => setSettingsOpen(false)} />
+      <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />
     </View>
   )
 }

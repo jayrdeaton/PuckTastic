@@ -1,10 +1,11 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { Canvas, DashPathEffect, Group, Line, Rect, RoundedRect, vec } from '@shopify/react-native-skia'
+import { DashPathEffect, Group, Line, Rect, RoundedRect, vec } from '@shopify/react-native-skia'
 import { Disc, ObstacleRect } from '@tastic/sprites/shapes'
-import { useEffect } from 'react'
+import { memo, useEffect } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cancelAnimation, Easing, SharedValue, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 
+import { BoardCanvas } from '@/shared/BoardCanvas'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
 import { BoardLayout, Brick, GamePhase } from '@/shared/paddleGame/types'
 
@@ -19,18 +20,41 @@ export interface BoardProps {
   // they'd sit redundantly right against the device's own physical edge, which already reads as the
   // boundary; only desktop web, with no such edge, gets them drawn.
   showWalls: boolean
+  // The brick field's layout. Which bricks are broken comes from brokenBricks, so a brick breaking
+  // doesn't render the board: see the memo below.
   bricks: Brick[]
+  brokenBricks: SharedValue<boolean[]>
   // Solo/Brickbreaker: no second paddle (see below), and the far edge renders as a solid wall -
   // unconditionally, unlike showWalls above, since without it the new bounce-instead-of-score
   // behavior at that edge would be inexplicable to the player.
   soloMode: boolean
+  // Whether the court is turned (a tall window): its canvas can't be opaque then (see BoardCanvas).
+  turned: boolean
 }
 
 // Solo's far wall on a touch screen: a thin line just inside the court's far edge, where the puck
 // bounces, a little stronger than the dashed center line.
 const FAR_LINE_WIDTH = 2
 
-export default function Board({ board, drawn, phase, showWalls, bricks, soloMode }: BoardProps) {
+// Whether two brick fields are laid out alike, broken bricks aside.
+function sameField(a: Brick[], b: Brick[]): boolean {
+  return a.length === b.length && a.every((brick, i) => brick.x === b[i].x && brick.y === b[i].y && brick.width === b[i].width && brick.height === b[i].height)
+}
+
+// Memoized: a render of the play screen that changes nothing here (a bounce's sound, a brick breaking:
+// see brokenBricks) skips the board, and with it Skia recording the whole scene again. Each of those
+// re-records held the JS thread for 5 to 40 ms on an LG Stylo 6, and froze the ball for 3 or 4 frames
+// until Skia's mapper for the new scene started (2026-11-29).
+export default memo(Board, (prev, next) => (Object.keys(next) as (keyof BoardProps)[]).every((key) => prev[key] === next[key] || (key === 'bricks' && sameField(prev.bricks, next.bricks))))
+
+// One brick of the field, drawn until it's broken: a plain Rect, as @tastic/sprites' ObstacleRect draws
+// one, since its opacity takes no shared value.
+function BrickRect({ brick, index, broken, color }: { brick: Brick; index: number; broken: SharedValue<boolean[]>; color: string }) {
+  const opacity = useDerivedValue(() => (broken.value[index] ? 0 : 1))
+  return <Rect x={brick.x} y={brick.y} width={brick.width} height={brick.height} color={color} opacity={opacity} />
+}
+
+function Board({ board, drawn, phase, showWalls, bricks, brokenBricks, soloMode, turned }: BoardProps) {
   const { x, y, width, height, wallThickness, ballRadius, paddleWidth, paddleHeight } = board
   const { colors: themeColors, dark } = useAutoPaperTheme()
 
@@ -71,7 +95,7 @@ export default function Board({ board, drawn, phase, showWalls, bricks, soloMode
 
   return (
     <View style={styles.container}>
-      <Canvas style={StyleSheet.absoluteFill}>
+      <BoardCanvas background={dark ? '#000000' : '#FFFFFF'} turned={turned}>
         {/* Dashed center line at board.centerX - Pong has no "own half" clamp the way AirHockey's
             solid centerline implied (see clampPaddleY in utils/board.ts, which spans the FULL board
             height for both paddles), so this is purely a classic-Pong visual cue, not a rule
@@ -97,17 +121,13 @@ export default function Board({ board, drawn, phase, showWalls, bricks, soloMode
             line across the top of a phone). */}
         {soloMode && (showWalls ? <ObstacleRect x={x + width} y={y - wallThickness} width={wallThickness} height={height + wallThickness * 2} color={wallColor} /> : <Rect x={x + width - FAR_LINE_WIDTH} y={y} width={FAR_LINE_WIDTH} height={height} color={farLineColor} />)}
 
-        {/* Bricks - destructible, filtered before mapping so a destroyed one simply stops
-            rendering. Same fleet idiom AirHockey/BoxHockey use for their own (permanent) Obstacle
-            arrays, reusing the neutral wallColor rather than a separate palette. Keyed by position
-            (fixed for a brick's whole lifetime), not array index - filtering destroyed ones out
-            shifts later bricks' indices, which would otherwise make React reuse a Skia node across
-            two different bricks and read as one brick jumping to another's spot. */}
-        {bricks
-          .filter((b) => !b.destroyed)
-          .map((b) => (
-            <ObstacleRect key={`${b.x}-${b.y}`} x={b.x} y={b.y} width={b.width} height={b.height} color={wallColor} />
-          ))}
+        {/* Bricks - destructible: each one is drawn until brokenBricks says it's broken (see
+            BrickRect), so a brick breaking doesn't render the board. Same fleet idiom AirHockey/
+            BoxHockey use for their own (permanent) Obstacle arrays, reusing the neutral wallColor
+            rather than a separate palette. */}
+        {bricks.map((b, i) => (
+          <BrickRect key={`${b.x}-${b.y}`} brick={b} index={i} broken={brokenBricks} color={wallColor} />
+        ))}
 
         {/* Paddles - bars, not discs (see BoardLayout's own paddleWidth/paddleHeight doc comment in
             types/index.ts): each only ever moves on Y, drawn centered on its paddle's Y at its fixed
@@ -127,7 +147,7 @@ export default function Board({ board, drawn, phase, showWalls, bricks, soloMode
         <Group transform={ballTransform}>
           <Disc x={0} y={0} radius={ballRadius} color='#000000' ringColor='#FFFFFF' opacity={ballOpacity} />
         </Group>
-      </Canvas>
+      </BoardCanvas>
     </View>
   )
 }

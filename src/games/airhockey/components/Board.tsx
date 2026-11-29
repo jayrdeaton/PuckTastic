@@ -1,15 +1,16 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { Canvas, Circle, Group, Line, Path, Rect, Skia, vec } from '@shopify/react-native-skia'
+import { Circle, Group, Line, Path, Rect, Skia, vec } from '@shopify/react-native-skia'
 import { computeGoalWedges } from '@tastic/physics'
 import { FaceoffCircle, GoalDoorFlash, ScoreWedges, ZoneLine } from '@tastic/sprites/hockey'
 import { CelebrationRings, Disc, GoalPost, ObstacleRect } from '@tastic/sprites/shapes'
-import { useEffect, useMemo } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cancelAnimation, Easing, SharedValue, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 
 import { GOAL_LINE_STROKE_WIDTH } from '@/games/airhockey/constants/game'
 import { BoardLayout, GamePhase, GoalSide, Player } from '@/games/airhockey/types'
 import { faceoffZoneCenters, faceoffZoneRadius } from '@/games/airhockey/utils/board'
+import { BoardCanvas } from '@/shared/BoardCanvas'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
 
 // Flip to true locally to see the rink's true collision curve (corners + behind-goal pocket) while
@@ -37,9 +38,15 @@ export interface BoardProps {
   // (native or mobile web) they'd sit redundantly right against the device's own physical edge,
   // which already reads as the boundary; only desktop web, with no such edge, gets them.
   showWalls: boolean
+  // Whether the rink is turned (a wide window): its canvas can't be opaque then (see BoardCanvas).
+  turned: boolean
 }
 
-export default function Board({ board, drawn, phase, scores, scoreToWin, lastScoredGoal, goalDoorHitCount, lastGoalDoorSide, showWalls }: BoardProps) {
+// Memoized: a render of the play screen that changes nothing here (a bounce's sound) skips the board,
+// and with it Skia recording the whole scene again.
+export default memo(Board)
+
+function Board({ board, drawn, phase, scores, scoreToWin, lastScoredGoal, goalDoorHitCount, lastGoalDoorSide, showWalls, turned }: BoardProps) {
   const { x, y, width, height, wallThickness, puckRadius, paddleRadius, goalStart, goalEnd, obstacles, goalPosts } = board
 
   const goalAbsLeft = x + goalStart
@@ -167,7 +174,7 @@ export default function Board({ board, drawn, phase, scores, scoreToWin, lastSco
 
   return (
     <View style={styles.container}>
-      <Canvas style={StyleSheet.absoluteFill}>
+      <BoardCanvas background={dark ? '#000000' : '#FFFFFF'} turned={turned}>
         {/* Goal crease background tint */}
         <Group opacity={0.28}>
           <Path path={p1CreaseFill} color={p1Color} />
@@ -252,7 +259,7 @@ export default function Board({ board, drawn, phase, scores, scoreToWin, lastSco
 
         {/* Celebration rings */}
         {lastScoredGoal !== null && <CelebrationRings x={goalCX} y={celebCY} color={celebColor} baseRadius={puckRadius} maxExpansionRadius={board.goalWidth * 0.85} triggerKey={lastScoredGoal} />}
-      </Canvas>
+      </BoardCanvas>
     </View>
   )
 }

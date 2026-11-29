@@ -49,22 +49,6 @@ interface SimResult {
   bounces: number
 }
 
-// Runs the exact same stepPhysics the real game loop uses, so "will this shot score" is answered
-// by replaying it rather than by a closed-form angle formula - the only way to account for wall
-// banks, obstacles and gravity wells without duplicating that logic.
-function simulateShot(puck: PuckState, board: BoardLayout, vx: number, vy: number, friction: number = FRICTION_LEVELS.medium): SimResult {
-  let p: PuckState = { x: puck.x, y: puck.y, vx, vy }
-  let bounces = 0
-  for (let i = 0; i < SIM_MAX_STEPS; i++) {
-    const result = stepPhysics(p, board, 1, friction)
-    p = { x: result.x, y: result.y, vx: result.vx, vy: result.vy }
-    if (result.bounced) bounces++
-    if (result.scored !== null) return { scored: result.scored, finalX: p.x, finalY: p.y, bounces }
-    if (result.stopped) return { scored: null, finalX: p.x, finalY: p.y, bounces }
-  }
-  return { scored: null, finalX: p.x, finalY: p.y, bounces }
-}
-
 interface Candidate {
   angleRad: number
   power: number
@@ -77,10 +61,28 @@ export interface PlannedShot {
   power: number
 }
 
-// Picks a shot for `aiPlayer` by simulating a batch of candidate (angle, power) pairs and scoring
-// each by its outcome, then choosing among the top candidates and blurring the choice by
-// difficulty - the same search runs at every tier, only its breadth/accuracy differ.
-export function planAIShot(puck: PuckState, board: BoardLayout, aiPlayer: Player, difficulty: AIDifficulty, friction: number = FRICTION_LEVELS.medium): PlannedShot {
+// A shot for `aiPlayer`, worked out a piece at a time: `work(budgetMs)` simulates candidates until
+// that long has passed (always at least a few physics steps), and says whether the plan is done;
+// `result()` is the shot once it is. useAIOpponent runs it a slice per JS task so the search never
+// holds the JS thread for long: on an LG Stylo 6 a whole Medium plan took 0.6 to 0.8 s and Hard
+// several times that, and the board froze for all of it, a sliding puck included (2026-11-29). A
+// plan worked in slices is the same plan worked all at once (planAIShot): the same candidates in the
+// same order, and Math.random is only drawn once every candidate has been simulated.
+export interface ShotPlanner {
+  work: (budgetMs: number) => boolean
+  result: () => PlannedShot
+}
+
+// How many physics steps a simulation runs between looks at the clock: a few tenths of a ms on a
+// slow phone.
+const STEPS_PER_CLOCK_CHECK = 8
+
+// Each (angle, power) candidate is simulated by replaying the exact same stepPhysics the real game
+// loop uses, so "will this shot score" is answered by replaying it rather than by a closed-form angle
+// formula - the only way to account for wall banks, obstacles and gravity wells without duplicating
+// that logic. Each is then scored by its outcome, and the shot is chosen among the top candidates and
+// blurred by difficulty - the same search runs at every tier, only its breadth/accuracy differ.
+export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer: Player, difficulty: AIDifficulty, friction: number = FRICTION_LEVELS.medium): ShotPlanner {
   const tuning = TUNING[difficulty]
   // Attacks the OPPONENT's goal, not the AI's own crease - see physics.ts's stepPhysics for the
   // matching scored:1/2 convention this must stay in sync with.
@@ -99,45 +101,84 @@ export function planAIShot(puck: PuckState, board: BoardLayout, aiPlayer: Player
     const extra = 16
     for (let i = 0; i < extra; i++) angles.push((i / extra) * Math.PI * 2)
   }
+  const pairs: { angleRad: number; power: number }[] = []
+  for (const angleRad of angles) for (const power of tuning.powerLevels) pairs.push({ angleRad, power })
 
   const candidates: Candidate[] = []
-  for (const angleRad of angles) {
-    for (const power of tuning.powerLevels) {
-      const fx = Math.cos(angleRad)
-      const fy = Math.sin(angleRad)
-      const speed = power * MAX_SPEED
-      const sim = simulateShot(puck, board, fx * speed, fy * speed, friction)
+  // The candidate being simulated: where its puck is, its bounces so far and its steps.
+  let sim: { p: PuckState; bounces: number; steps: number } | null = null
+  let shot: PlannedShot | null = null
 
-      let score: number
-      if (sim.scored === aiPlayer) {
-        // Tie-broken toward the straightest scoring line (smallest deviation from dead-on)
-        // rather than left as an arbitrary generation-order tie - otherwise pickFromTopN below
-        // can end up choosing only among the sweep's grazing edge angles instead of its center.
-        const offDeg = (Math.abs(angleRad - baseAngle) * 180) / Math.PI
-        score = 10000 - sim.bounces * 5 - offDeg * 0.1
-      } else if (sim.scored === otherPlayer(aiPlayer)) {
-        score = -100000
-      } else {
-        const goalDist = Math.hypot(sim.finalX - goalCenterX, sim.finalY - targetY)
-        const ownGoalDist = Math.hypot(sim.finalX - goalCenterX, sim.finalY - ownGoalY)
-        score = -goalDist + tuning.defenseWeight * ownGoalDist
-      }
-
-      candidates.push({ angleRad, power, score })
+  // How a finished simulation scores.
+  const scoreOf = (angleRad: number, result: SimResult): number => {
+    if (result.scored === aiPlayer) {
+      // Tie-broken toward the straightest scoring line (smallest deviation from dead-on)
+      // rather than left as an arbitrary generation-order tie - otherwise pickFromTopN below
+      // can end up choosing only among the sweep's grazing edge angles instead of its center.
+      const offDeg = (Math.abs(angleRad - baseAngle) * 180) / Math.PI
+      return 10000 - result.bounces * 5 - offDeg * 0.1
     }
+    if (result.scored === otherPlayer(aiPlayer)) return -100000
+    const goalDist = Math.hypot(result.finalX - goalCenterX, result.finalY - targetY)
+    const ownGoalDist = Math.hypot(result.finalX - goalCenterX, result.finalY - ownGoalY)
+    return -goalDist + tuning.defenseWeight * ownGoalDist
   }
 
-  // Own-goal candidates (score <= -100000) are excluded whenever any safer option exists at all -
-  // only fall back to them if literally everything sampled scores on the AI's own net.
-  const viable = candidates.filter((c) => c.score > -100000)
-  const pool = (viable.length > 0 ? viable : candidates).sort((a, b) => b.score - a.score).slice(0, Math.max(1, tuning.pickFromTopN))
-  const chosen = pool[Math.floor(Math.random() * pool.length)]
+  const choose = (): PlannedShot => {
+    // Own-goal candidates (score <= -100000) are excluded whenever any safer option exists at all -
+    // only fall back to them if literally everything sampled scores on the AI's own net.
+    const viable = candidates.filter((c) => c.score > -100000)
+    const pool = (viable.length > 0 ? viable : candidates).sort((a, b) => b.score - a.score).slice(0, Math.max(1, tuning.pickFromTopN))
+    const chosen = pool[Math.floor(Math.random() * pool.length)]
 
-  const noiseRad = ((Math.random() * 2 - 1) * tuning.aimNoiseDeg * Math.PI) / 180
-  const noisyAngle = chosen.angleRad + noiseRad
-  const noisyPower = Math.min(1, Math.max(MIN_POWER, chosen.power * (1 + (Math.random() * 2 - 1) * tuning.powerNoise)))
+    const noiseRad = ((Math.random() * 2 - 1) * tuning.aimNoiseDeg * Math.PI) / 180
+    const noisyAngle = chosen.angleRad + noiseRad
+    const noisyPower = Math.min(1, Math.max(MIN_POWER, chosen.power * (1 + (Math.random() * 2 - 1) * tuning.powerNoise)))
 
-  return { fx: Math.cos(noisyAngle), fy: Math.sin(noisyAngle), power: noisyPower }
+    return { fx: Math.cos(noisyAngle), fy: Math.sin(noisyAngle), power: noisyPower }
+  }
+
+  const work = (budgetMs: number): boolean => {
+    if (shot) return true
+    const deadline = budgetMs === Infinity ? Infinity : performance.now() + budgetMs
+    while (candidates.length < pairs.length) {
+      const { angleRad, power } = pairs[candidates.length]
+      if (!sim) {
+        const speed = power * MAX_SPEED
+        sim = { p: { x: puck.x, y: puck.y, vx: Math.cos(angleRad) * speed, vy: Math.sin(angleRad) * speed }, bounces: 0, steps: 0 }
+      }
+      let result: SimResult | null = null
+      while (!result) {
+        const step = stepPhysics(sim.p, board, 1, friction)
+        sim.p = { x: step.x, y: step.y, vx: step.vx, vy: step.vy }
+        sim.steps++
+        if (step.bounced) sim.bounces++
+        if (step.scored !== null) result = { scored: step.scored, finalX: sim.p.x, finalY: sim.p.y, bounces: sim.bounces }
+        else if (step.stopped || sim.steps >= SIM_MAX_STEPS) result = { scored: null, finalX: sim.p.x, finalY: sim.p.y, bounces: sim.bounces }
+        else if (sim.steps % STEPS_PER_CLOCK_CHECK === 0 && deadline !== Infinity && performance.now() >= deadline) return false
+      }
+      candidates.push({ angleRad, power, score: scoreOf(angleRad, result) })
+      sim = null
+    }
+    shot = choose()
+    return true
+  }
+
+  return {
+    work,
+    result: () => {
+      if (!shot) throw new Error('createShotPlanner: result() before the plan is done')
+      return shot
+    }
+  }
+}
+
+// The whole plan at once (createShotPlanner, worked to the end): the tests and the screenshot seed's
+// matches, which aren't on a screen.
+export function planAIShot(puck: PuckState, board: BoardLayout, aiPlayer: Player, difficulty: AIDifficulty, friction: number = FRICTION_LEVELS.medium): PlannedShot {
+  const planner = createShotPlanner(puck, board, aiPlayer, difficulty, friction)
+  planner.work(Infinity)
+  return planner.result()
 }
 
 export function randomAIThinkDelayMs(difficulty: AIDifficulty): number {

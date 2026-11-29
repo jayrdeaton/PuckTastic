@@ -1,29 +1,39 @@
 import { getStaggeredWordDuration, MONO_FONT, StaggeredWord } from '@tastic/hud'
 import type { HeroTitleProps } from '@tastic/shell'
-import { useEffect } from 'react'
-import { StyleSheet, View } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
+import { useEffect, useRef, useState } from 'react'
+import { Animated as NativeAnimated, Easing as NativeEasing, Platform, StyleSheet, View } from 'react-native'
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
 const LINE_DURATION_MS = 280
 // The puck's vertical position is one continuous chain, not a separate drop-in followed by a
 // separate idle animation: it eases down from PUCK_DROP_OFFSET to the top of its bounce range,
-// then keeps ping-ponging between top and bottom forever - same withRepeat idiom Board.tsx uses
-// for its own idle pulses (see idlePulseT), just chained directly onto the entrance so there's no
-// hand-off moment where it visibly "starts" bouncing.
+// then keeps ping-ponging between top and bottom forever, chained directly onto the entrance so
+// there's no hand-off moment where it visibly "starts" bouncing.
 const PUCK_DROP_MS = 220
 const PUCK_DROP_OFFSET = -18
 const BOUNCE_DURATION_MS = 550
 const BOUNCE_HEIGHT = 8
+// Points on the bounce's curve (see puckStyle).
+const BOUNCE_SAMPLES = 24
+// The web has no native driver (react-native-web warns and runs it in JS).
+const NATIVE_DRIVER = Platform.OS !== 'web'
 
 // PuckTastic's hero (PackDefinition.HeroTitle, as opposed to DuelTastic's light-trail wordmark): the
 // wordmark's two words as two staggered lines of letters, then a goal-line accent - two colored bars sliding in from each side to meet
 // in the middle, echoing the two goals on the real board - with a small puck dropping onto the
 // seam between them once the bars land, then bouncing there for as long as the screen exists (see
-// puckY above) as one continuous motion rather than a drop-in that hands off to a separate idle
+// puckStyle below) as one continuous motion rather than a drop-in that hands off to a separate idle
 // loop. The wordmark and bars themselves are a one-time entrance, not part of the loop. The bars are
 // in the players' live colors (p1Color/p2Color), so they always match the real in-game colors. The
-// bounce keeps going while Home is covered (it ignores `active`).
-export function HeroTitle({ words, color, p1Color, p2Color }: HeroTitleProps) {
+// bounce stops while Home is covered or the app is in the background (`active` false) and picks up
+// from where it stopped when Home is back.
+//
+// The puck is React Native's own Animated, on the native driver, not Reanimated: on Android a
+// Reanimated style change commits the whole view tree every frame, which for this bounce was about
+// 3 ms of the main thread's every frame on Home on an LG Stylo 6, and the same again through a whole
+// match while Home sat covered beneath it (2026-11-29). The native driver sets the puck's own view
+// directly. The bars' one-time slide-in stays on Reanimated.
+export function HeroTitle({ words, color, p1Color, p2Color, active }: HeroTitleProps) {
   const [wordTop, wordBottom] = words
   // The goal-line accent (and the puck that drops onto it) stay hidden until the wordmark has mostly
   // landed - one "power on" beat once the letters settle, rather than motion competing with letters
@@ -39,24 +49,52 @@ export function HeroTitle({ words, color, p1Color, p2Color }: HeroTitleProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducedMotion])
 
-  const puckProgress = useSharedValue(reducedMotion ? 1 : 0)
-  // Rest position is translateY 0; the bounce range is -BOUNCE_HEIGHT/2 (top) to +BOUNCE_HEIGHT/2
-  // (bottom). The drop-in eases straight to the top of that range so the very next step - the
-  // infinite ping-pong - just continues on from there with no discontinuity.
-  const puckY = useSharedValue(reducedMotion ? -BOUNCE_HEIGHT / 2 : PUCK_DROP_OFFSET)
+  // The puck's drop-in (0 to 1: fading in, growing from 0.6), how far above the top of its bounce it
+  // still is (PUCK_DROP_OFFSET up there to begin with, 0 once it has dropped), and where in its bounce it
+  // is (0 to 1, one trip down and back up). Rest is translateY 0, the bounce range -BOUNCE_HEIGHT/2
+  // (top) to +BOUNCE_HEIGHT/2 (bottom), so the drop-in lands on the top of the bounce and the bounce
+  // just carries on from there.
+  const [puckIn] = useState(() => new NativeAnimated.Value(reducedMotion ? 1 : 0))
+  const [dropY] = useState(() => new NativeAnimated.Value(reducedMotion ? 0 : PUCK_DROP_OFFSET + BOUNCE_HEIGHT / 2))
+  const [bounce] = useState(() => new NativeAnimated.Value(0))
+  // Where the bounce stopped while Home was covered, to pick up from there.
+  const bounceAtRef = useRef(0)
+  const droppedRef = useRef(false)
   useEffect(() => {
-    if (reducedMotion) return
-    puckProgress.value = withDelay(puckDelayMs, withTiming(1, { duration: PUCK_DROP_MS, easing: Easing.out(Easing.cubic) }))
-    puckY.value = withDelay(puckDelayMs, withSequence(withTiming(-BOUNCE_HEIGHT / 2, { duration: PUCK_DROP_MS, easing: Easing.out(Easing.cubic) }), withRepeat(withTiming(BOUNCE_HEIGHT / 2, { duration: BOUNCE_DURATION_MS, easing: Easing.inOut(Easing.sin) }), -1, true)))
+    if (reducedMotion || !active) return
+    // One trip of the bounce at an even pace, looped: a single timing loops on the native side by
+    // itself, starting each trip from 0, which is where the last one ended (a looped sequence would be
+    // run from JS and put back to the value's first value every trip).
+    const trip = (from: number) => NativeAnimated.timing(bounce, { toValue: 1, duration: (1 - from) * 2 * BOUNCE_DURATION_MS, easing: NativeEasing.linear, useNativeDriver: NATIVE_DRIVER })
+    const loop = NativeAnimated.loop(trip(0))
+    let run: NativeAnimated.CompositeAnimation
+    if (!droppedRef.current) {
+      droppedRef.current = true
+      run = NativeAnimated.sequence([NativeAnimated.parallel([NativeAnimated.timing(puckIn, { toValue: 1, duration: PUCK_DROP_MS, delay: puckDelayMs, easing: NativeEasing.out(NativeEasing.cubic), useNativeDriver: NATIVE_DRIVER }), NativeAnimated.timing(dropY, { toValue: 0, duration: PUCK_DROP_MS, delay: puckDelayMs, easing: NativeEasing.out(NativeEasing.cubic), useNativeDriver: NATIVE_DRIVER })]), loop])
+    } else {
+      // Back on Home: the rest of the trip it was on, then the loop.
+      bounce.setValue(bounceAtRef.current)
+      run = NativeAnimated.sequence([trip(bounceAtRef.current), loop])
+    }
+    run.start()
+    return () => {
+      run.stop()
+      bounce.stopAnimation((value) => {
+        bounceAtRef.current = value >= 1 ? 0 : value
+      })
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion])
+  }, [reducedMotion, active])
 
   const leftBarStyle = useAnimatedStyle(() => ({ opacity: lineProgress.value, transform: [{ scaleX: lineProgress.value }] }))
   const rightBarStyle = useAnimatedStyle(() => ({ opacity: lineProgress.value, transform: [{ scaleX: lineProgress.value }] }))
-  const puckStyle = useAnimatedStyle(() => ({
-    opacity: puckProgress.value,
-    transform: [{ translateY: puckY.value }, { scale: 0.6 + puckProgress.value * 0.4 }]
-  }))
+  // The bounce eases in and out at each end (sin, as the drop-in hands over at the top): its height at
+  // each point of the trip, -cos, sampled finely enough to read as a curve.
+  const [puckStyle] = useState(() => {
+    const inputRange = Array.from({ length: BOUNCE_SAMPLES + 1 }, (_, i) => i / BOUNCE_SAMPLES)
+    const bounceY = bounce.interpolate({ inputRange, outputRange: inputRange.map((t) => (-BOUNCE_HEIGHT / 2) * Math.cos(2 * Math.PI * t)) })
+    return { opacity: puckIn, transform: [{ translateY: NativeAnimated.add(dropY, bounceY) }, { scale: puckIn.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }] }
+  })
 
   return (
     <View style={styles.wrapper}>
@@ -67,7 +105,7 @@ export function HeroTitle({ words, color, p1Color, p2Color }: HeroTitleProps) {
         <Animated.View style={[styles.bar, styles.barLeft, { backgroundColor: p1Color }, leftBarStyle]} />
         {/* Black fill + white ring, fixed regardless of theme - matches the real in-game puck
             (see Board.tsx's puck Circle/stroke) rather than the screen's own black/white fg. */}
-        <Animated.View pointerEvents='none' style={[styles.puck, puckStyle]} />
+        <NativeAnimated.View pointerEvents='none' style={[styles.puck, puckStyle]} />
         <Animated.View style={[styles.bar, styles.barRight, { backgroundColor: p2Color }, rightBarStyle]} />
       </View>
     </View>

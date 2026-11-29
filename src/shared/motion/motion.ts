@@ -57,10 +57,22 @@ export const MOTION_MAX_FRAME_MS = 100
 // stepping (a test, a hidden browser tab that still steps); the oldest are dropped.
 const MAX_QUEUED_STEPS = 64
 
-// A physics step: the positions it left everything at, and how long it took in play.
+// The longest the drawing waits for a render it's been told to wait for (see MotionStep.waitFor),
+// in case the word that it's on screen never comes.
+const MOTION_MAX_WAIT_MS = 150
+
+// A physics step: the positions it left everything at, how long it took in play, and the render it
+// waits for (0 for none).
 export interface MotionStep {
   at: number[]
   ms: number
+  // A step queued after the JS thread asked React for a render waits until that render is on screen
+  // (Motion.waitedMs aside): its number, from useMotionReducer's count of renders asked for. A render
+  // of the board makes Skia record its scene again, and until Skia's mapper for the new scene starts on
+  // the UI thread the canvas shows the moving pieces where they were as it recorded them; on an LG
+  // Stylo 6 that was 3 or 4 frames, after which they jumped to where the drawing had got to
+  // (2026-11-29). Waiting instead, the drawing goes on from where it stood.
+  waitFor: number
 }
 
 // How late the steps are landing, kept by whoever receives them: the UI thread for its drawing, the
@@ -81,6 +93,14 @@ export interface Motion extends StepTiming {
   from: number[]
   into: number
   steps: MotionStep[]
+  // How long the drawing has been waiting on a step's render (MotionStep.waitFor), and the latest
+  // render it stopped waiting for: on screen, or waited for as long as it will.
+  waitedMs: number
+  released: number
+  // How much further behind than MOTION_MAX_BEHIND_MS the drawing may be without skipping ahead: what
+  // it last waited for a render, wearing off as it catches up. Having waited on purpose, it catches up
+  // by pace rather than jumping.
+  allowanceMs: number
 }
 
 export function restingTiming(): StepTiming {
@@ -91,7 +111,7 @@ export function restingTiming(): StepTiming {
 // Everything standing at `at`, going nowhere.
 export function restingMotion(at: number[]): Motion {
   'worklet'
-  return { ...restingTiming(), at, from: at, into: 0, steps: [] }
+  return { ...restingTiming(), at, from: at, into: 0, steps: [], waitedMs: 0, released: 0, allowanceMs: 0 }
 }
 
 // How far behind its latest step the drawing aims to be: MOTION_LAG_MS, or more while steps have
@@ -117,10 +137,11 @@ export function landStep<T extends StepTiming>(timing: T, ms: number): T {
   return { ...timing, stepMs: ms, sinceStep: 0, jitterMs: counts ? Math.max(timing.jitterMs, lateMs) : timing.jitterMs }
 }
 
-// The drawing with a step queued after the ones it's still on its way through.
-export function queueStep(motion: Motion, at: number[], ms: number): Motion {
+// The drawing with a step queued after the ones it's still on its way through (waiting for render
+// number `waitFor` before it plays, if that's not on screen yet: see MotionStep.waitFor).
+export function queueStep(motion: Motion, at: number[], ms: number, waitFor = 0): Motion {
   'worklet'
-  let steps = motion.steps.concat([{ at, ms }])
+  let steps = motion.steps.concat([{ at, ms, waitFor }])
   let { from, into } = motion
   if (steps.length > MAX_QUEUED_STEPS) {
     from = steps[steps.length - MAX_QUEUED_STEPS - 1].at
@@ -140,18 +161,28 @@ export function placeMotion(motion: Motion, at: number[]): Motion {
 // The drawing `dt` ms on. It plays its steps at their own pace, corrected a little toward its lag
 // (motionLagMs) behind the latest step, so everything moves as it did in play however unevenly its
 // steps land. Once the queue runs out it stands at the last step until the next lands. A drawing more
-// than MOTION_MAX_BEHIND_MS further behind skips ahead. `at` keeps its identity while nothing moves.
-export function advanceMotion(motion: Motion, dt: number): Motion {
+// than MOTION_MAX_BEHIND_MS further behind skips ahead. It doesn't start a step waiting for a render
+// later than `shown`, the latest render on screen (MotionStep.waitFor), for up to MOTION_MAX_WAIT_MS:
+// it stands where it is meanwhile. `at` keeps its identity while nothing moves.
+export function advanceMotion(motion: Motion, dt: number, shown = Infinity): Motion {
   'worklet'
   const timed = passTime(motion, dt)
   if (motion.steps.length === 0) return timed
+  let released = Math.max(motion.released, shown === Infinity ? 0 : shown)
+  if (motion.into === 0 && motion.steps[0].waitFor > released && shown !== Infinity) {
+    if (motion.waitedMs + dt < MOTION_MAX_WAIT_MS) return { ...timed, waitedMs: motion.waitedMs + dt }
+    released = motion.steps[0].waitFor
+  }
+  const waits = (step: MotionStep) => shown !== Infinity && step.waitFor > released
 
   // Play left to the latest step, and how far that is from where the drawing aims to be, both as
   // of the start of the frame: the drawing plays this frame's ms below.
   let left = -motion.into
   for (const step of motion.steps) left += step.ms
   const behind = left - (motionLagMs(motion.jitterMs) + Math.max(0, motion.stepMs - motion.sinceStep))
-  const skipMs = behind > MOTION_MAX_BEHIND_MS ? behind : 0
+  const allowance = Math.max(motion.allowanceMs, motion.waitedMs)
+  const allowanceMs = Math.max(0, Math.min(allowance, behind))
+  const skipMs = behind > MOTION_MAX_BEHIND_MS + allowance ? behind : 0
   const pace = skipMs > 0 ? 1 : Math.min(MAX_PACE, Math.max(MIN_PACE, 1 + behind / MOTION_CORRECTION_MS))
   let play = skipMs + pace * dt
 
@@ -162,12 +193,14 @@ export function advanceMotion(motion: Motion, dt: number): Motion {
     from = steps[0].at
     into = 0
     steps.shift()
+    // The next step waits for a render that isn't on screen yet: stand here until it is.
+    if (steps.length > 0 && waits(steps[0])) break
   }
-  if (steps.length === 0) return { ...timed, at: from, from, into: 0, steps }
+  if (steps.length === 0 || (into === 0 && waits(steps[0]))) return { ...timed, at: from, from, into: 0, steps, waitedMs: 0, released, allowanceMs }
   into += play
   const next = steps[0]
   const t = into / next.ms
-  return { ...timed, at: from.map((v, i) => v + (next.at[i] - v) * t), from, into, steps }
+  return { ...timed, at: from.map((v, i) => v + (next.at[i] - v) * t), from, into, steps, waitedMs: 0, released, allowanceMs }
 }
 
 // Whether two position lists are the same.

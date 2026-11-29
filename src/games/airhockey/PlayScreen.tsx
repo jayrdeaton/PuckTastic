@@ -4,8 +4,8 @@ import { Button, useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
 import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { rotateInsets, useBackgroundPause, useOrientationState } from '@tastic/core'
-import { ConfirmDialog, MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
-import { humanSeatsFor, liveplayActions, MatchChips, safeBack, SettingsDialog, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
+import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
+import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Icon, Text } from 'react-native-paper'
@@ -24,6 +24,7 @@ import { DEFAULT_SETTINGS } from '@/games/airhockey/redux/settingsSlice'
 import { GameMode, GoalAxis, Player } from '@/games/airhockey/types'
 import { computeBoardLayout, computeLocalContainerSize } from '@/games/airhockey/utils/board'
 import { seatResultSpots } from '@/games/airhockey/utils/seatResultSpots'
+import { ConfirmDialog, MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
@@ -211,8 +212,8 @@ export default function GameScreen() {
   // primary), so neither seat's card shows another seat's color (Jay, 2026-10-20).
   const { fg: cardFg, fgMuted } = useOverlayCardColors()
 
-  const playerColor: Record<Player, string> = { 1: themeColors.primary, 2: themeColors.secondary }
-  const playerOnColor: Record<Player, string> = { 1: themeColors.onPrimary, 2: themeColors.onSecondary }
+  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
+  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
   const loser: Player = winner === 1 ? 2 : 1
 
@@ -289,13 +290,20 @@ export default function GameScreen() {
   const faceToFace = humanPlayers.length === 2 && rotationDeg === 0
   const centerLineY = localToScreen(board.x, board.y + board.height / 2, localSize.width, localSize.height, screenCenterX, screenCenterY, rotationDeg).y
 
-  const progressMessage = (
-    <>
-      <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-      <Text style={{ color: fgMuted }}> - </Text>
-      <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-    </>
+  // Memoized, as are the dialogs' callbacks, so the chips and dialogs skip the renders play makes (see
+  // shared/matchChrome.ts).
+  const progressMessage = useMemo(
+    () => (
+      <>
+        <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
+        <Text style={{ color: fgMuted }}> - </Text>
+        <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
+      </>
+    ),
+    [scores, playerColor, fgMuted]
   )
+  const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
+  const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       {/* Local-space board + input area - sized to localSize (the container BEFORE rotation,
@@ -318,7 +326,7 @@ export default function GameScreen() {
           player 1 (local bottom) on the screen's RIGHT, '-90deg' puts them on the LEFT. */}
       <View style={[styles.viewport, { width, height }]}>
         <View style={[styles.localContainer, { width: localSize.width, height: localSize.height }, rotationDeg !== 0 && { transform: [{ rotate: `${rotationDeg}deg` }] }]}>
-          <Board board={board} drawn={drawn} phase={phase} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} showWalls={desktopBoard} />
+          <Board board={board} drawn={drawn} phase={phase} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} showWalls={desktopBoard} turned={rotationDeg !== 0} />
           {/* Zones themselves still live inside this same rotated container - DOM/native hit-
               testing needs their rotated screen footprint to correctly decide WHICH zone a touch
               landed on; only the resulting coordinate VALUE (screenToLocal, using
@@ -377,9 +385,9 @@ export default function GameScreen() {
       {/* Back + settings: the shell's MatchChips (see faceToFace above). Up until the puck is in play:
       through every faceoff, until a paddle first strikes the puck (puckInPlay), so there's time to
       back out or open Settings before play starts. */}
-      <MatchChips playing={phase === 'live' && puckInPlay} faceToFace={faceToFace} centerLineY={centerLineY} onBack={requestBack} onSettings={() => setSettingsOpen(true)} />
+      <MatchChips playing={phase === 'live' && puckInPlay} faceToFace={faceToFace} centerLineY={centerLineY} onBack={requestBack} onSettings={openSettings} />
 
-      <SettingsDialog visible={settingsOpen} onDismiss={() => setSettingsOpen(false)} />
+      <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />
     </View>
   )
 }
