@@ -62,23 +62,30 @@ export function HeroTitle({ words, color, p1Color, p2Color, active }: HeroTitleP
   const droppedRef = useRef(false)
   useEffect(() => {
     if (reducedMotion || !active) return
-    // One trip of the bounce at an even pace, looped: a single timing loops on the native side by
-    // itself, starting each trip from 0, which is where the last one ended (a looped sequence would be
-    // run from JS and put back to the value's first value every trip).
+    // One trip of the bounce at an even pace, looped. A single timing loops on the native side by itself,
+    // and starts every trip from whatever the value was as the loop began, so the loop has to begin at 0:
+    // begun where the last trip ended it would go from 1 to 1, a puck that never moves again (a looped
+    // sequence would be run from JS and put back to the value's first value every trip).
     const trip = (from: number) => NativeAnimated.timing(bounce, { toValue: 1, duration: (1 - from) * 2 * BOUNCE_DURATION_MS, easing: NativeEasing.linear, useNativeDriver: NATIVE_DRIVER })
     const loop = NativeAnimated.loop(trip(0))
-    let run: NativeAnimated.CompositeAnimation
+    // The drop-in until it has landed once (from where it was, if Home was covered partway), then, back on
+    // Home, the rest of the trip the puck was on.
+    let lead: NativeAnimated.CompositeAnimation
     if (!droppedRef.current) {
-      droppedRef.current = true
-      run = NativeAnimated.sequence([NativeAnimated.parallel([NativeAnimated.timing(puckIn, { toValue: 1, duration: PUCK_DROP_MS, delay: puckDelayMs, easing: NativeEasing.out(NativeEasing.cubic), useNativeDriver: NATIVE_DRIVER }), NativeAnimated.timing(dropY, { toValue: 0, duration: PUCK_DROP_MS, delay: puckDelayMs, easing: NativeEasing.out(NativeEasing.cubic), useNativeDriver: NATIVE_DRIVER })]), loop])
+      lead = NativeAnimated.parallel([NativeAnimated.timing(puckIn, { toValue: 1, duration: PUCK_DROP_MS, delay: puckDelayMs, easing: NativeEasing.out(NativeEasing.cubic), useNativeDriver: NATIVE_DRIVER }), NativeAnimated.timing(dropY, { toValue: 0, duration: PUCK_DROP_MS, delay: puckDelayMs, easing: NativeEasing.out(NativeEasing.cubic), useNativeDriver: NATIVE_DRIVER })])
     } else {
-      // Back on Home: the rest of the trip it was on, then the loop.
       bounce.setValue(bounceAtRef.current)
-      run = NativeAnimated.sequence([trip(bounceAtRef.current), loop])
+      lead = trip(bounceAtRef.current)
     }
-    run.start()
+    lead.start(({ finished }) => {
+      if (!finished) return
+      droppedRef.current = true
+      bounce.setValue(0)
+      loop.start()
+    })
     return () => {
-      run.stop()
+      lead.stop()
+      loop.stop()
       bounce.stopAnimation((value) => {
         bounceAtRef.current = value >= 1 ? 0 : value
       })
