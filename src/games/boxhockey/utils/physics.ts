@@ -2,7 +2,7 @@ import { computeAimVector as computeSharedAimVector } from '@tastic/input'
 import { applyFriction, applyGravityWells, boardCornerQuadrant, circleVsCircle as sharedCircleVsCircle, circleVsRect as sharedCircleVsRect, circleVsRoundedCorner, reflectOffNormal } from '@tastic/physics'
 
 import { FRICTION_LEVELS, GRAVITY_WELL_MIN_DIST, MAX_SPEED, STOP_THRESHOLD, WALL_RESTITUTION } from '@/games/boxhockey/constants/game'
-import { BoardLayout, GravityWell, PuckState } from '@/games/boxhockey/types'
+import { BoardLayout, GravityWell, Obstacle, PuckState } from '@/games/boxhockey/types'
 
 export interface PhysicsResult extends PuckState {
   scored: 1 | 2 | null
@@ -85,6 +85,46 @@ export function circleVsCircle(cx: number, cy: number, r: number, ox: number, oy
   const nx = dist < 0.001 ? 0 : dx / dist
   const ny = dist < 0.001 ? -1 : dy / dist
   return { hit: true, nx, ny, depth: combined - dist }
+}
+
+// How deep in an obstacle the puck has to be as a step starts to count as starting inside it. Every
+// step ends with it pushed clear of all of them, so in play it never is (this is for rounding).
+const OBSTACLE_INSIDE_MIN_DEPTH = 0.01
+// The slowest a puck that starts inside an obstacle leaves it, per 60 Hz frame: this, or this much of
+// its own speed, whichever is more. Both are below the slowest, widest knock's pace out of the wall
+// (FACEOFF_KNOCK_MIN_POWER at FACEOFF_JITTER_MAX_DEG), so a knock always leaves at its own; they're what
+// carries a swipe along the wall out of it, about by the time it reaches the wall's end.
+const OBSTACLE_EXIT_SPEED = 1.8
+const OBSTACLE_EXIT_RATIO = 0.5
+
+// The one thing that starts inside an obstacle is the puck on the center spot, which classic's and
+// gravity's divider runs straight through, when a face-off's knock or a Triple Tap swipe launches it.
+// The ordinary push-out below would shove it clear in its first step: a puck's radius and more in one
+// frame (29 to 40 dp on a phone), with a bounce that never happened. And with the puck's center still
+// within the divider's thickness after that step (a slow knock at 120 Hz) it would shove it up whichever
+// way it was going, so a knock down the board went back up it. So it slides out instead, on the side
+// it's headed (its center within the wall) or already on. The wall still turns back a puck headed into
+// it from the side it's on (a Triple Tap clash).
+// Null for a puck that isn't leaving this obstacle: every ordinary step. Obstacles are all walls across
+// the board, so the way out is always up or down.
+function exitObstacle(start: PuckState, y: number, vy: number, r: number, obs: Obstacle, dt: number): { y: number; vy: number; bounced: boolean } | null {
+  if (start.x < obs.x || start.x > obs.x + obs.width) return null
+  const bottom = obs.y + obs.height
+  const within = start.y > obs.y && start.y < bottom
+  // 1 down, -1 up.
+  const side = within ? (start.vy > 0 ? 1 : -1) : start.y >= bottom ? 1 : -1
+  const face = side > 0 ? bottom : obs.y
+  if (r - (start.y - face) * side <= OBSTACLE_INSIDE_MIN_DEPTH) return null
+
+  const bounced = !within && vy * side < 0
+  const outVy = bounced ? -vy * WALL_RESTITUTION : vy
+  // Where this step leaves it on its way out: as far as its own motion takes it or the exit speed does,
+  // whichever is farther, but pushed no farther than clear of the wall.
+  const exitSpeed = Math.max(OBSTACLE_EXIT_SPEED, OBSTACLE_EXIT_RATIO * Math.hypot(start.vx, start.vy))
+  const clearY = face + side * r
+  const exitY = start.y + side * Math.max(exitSpeed * dt, (y - start.y) * side)
+  const past = (exitY - clearY) * side > 0
+  return { y: past && (y - clearY) * side < 0 ? clearY : exitY, vy: outVy, bounced }
 }
 
 function stepPhysicsOnce(puck: PuckState, board: BoardLayout, dt: number, friction: number): PhysicsResult {
@@ -354,6 +394,13 @@ function stepPhysicsOnce(puck: PuckState, board: BoardLayout, dt: number, fricti
   }
 
   for (const obs of board.obstacles) {
+    const exit = exitObstacle(puck, y, vy, r, obs, dt)
+    if (exit) {
+      y = exit.y
+      vy = exit.vy
+      bounced = bounced || exit.bounced
+      continue
+    }
     const col = sharedCircleVsRect({ position: { x, y }, radius: r }, obs)
     if (col.hit) {
       x += col.normal.x * col.depth
