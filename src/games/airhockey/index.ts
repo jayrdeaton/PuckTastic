@@ -51,6 +51,8 @@ export const airHockey: GameDefinition = {
     getSteps: (input, { touch }) => {
       const { control1, control2, scoreToWin } = input as GuideInput
       return getGuideSteps({ touch, controlScheme: { 1: control1, 2: control2 }, scoreToWin })
-    }
+    },
+    // Over the board, the first time a match starts (the play screen holds it, useGuideCovering)
+    atStart: true
   }
 }

@@ -14,7 +14,7 @@ const SCHEMES: ControlScheme[] = ['flick', 'stick', 'push', 'pull']
 const TIPOFFS: TipoffMode[] = ['faceoff', 'coinFlip', 'tripleTap']
 const MODES: GameMode[] = ['twoPlayer', 'vsCpu']
 
-// A fresh install's live settings: what the first-tap guide is actually built from. A fresh install
+// A fresh install's live settings: what a first match's guide is actually built from. A fresh install
 // starts with the CPU in seat 2 (@tastic/shell's opponentSlice).
 const DEFAULTS = { mode: 'vsCpu' as GameMode, controls: DEFAULT_SETTINGS.controlScheme, tipoff: DEFAULT_SETTINGS.tipoffMode, scoreToWin: DEFAULT_SETTINGS.scoreToWin }
 

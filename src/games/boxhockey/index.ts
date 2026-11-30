@@ -52,6 +52,8 @@ export const boxHockey: GameDefinition = {
     getSteps: (input, { touch, mode }) => {
       const { control1, control2, tipoff, scoreToWin } = input as GuideInput
       return getGuideSteps({ touch, mode: mode === 'twoPlayer' ? 'twoPlayer' : 'vsCpu', controls: { 1: control1, 2: control2 }, tipoff, scoreToWin })
-    }
+    },
+    // Over the board, the first time a match starts (the play screen holds it, useGuideCovering)
+    atStart: true
   }
 }

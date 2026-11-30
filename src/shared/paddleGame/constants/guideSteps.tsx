@@ -45,7 +45,7 @@ interface GuideStepsInput {
 // in Breaker, bricks sit between the paddles and break, and with Nobody in seat 2 you clear them
 // alone; and in two-player each player drags in their own half of one phone. Copy rules (Jay,
 // 2026-09-24): Title Case titles, bodies of 90 characters or fewer, and only say what's true for
-// every reader. The cards show before the loadout, while seat 2 can still be anything, so the
+// every reader. The cards show once, over the first match whoever is in seat 2, so the
 // steering card never says "your half" (one player drags anywhere) and the scoring card is followed
 // by Breaker's card for playing alone. "Points", because a bare "First to 5 Wins" can read as five
 // match wins. Tilt steering is off by default, so it gets no card.
@@ -97,7 +97,7 @@ export function getGuideSteps({ touch, controls, scoreToWin, hasBricks }: GuideS
     ? [
         {
           title: 'Play Alone',
-          body: `Pick Solo, then clear every brick before your ${SOLO_LIVES} lives run out.`,
+          body: `In Solo, clear every brick before your ${SOLO_LIVES} lives run out.`,
           art: <GuideBrickField alone />
         }
       ]

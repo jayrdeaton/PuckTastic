@@ -5,7 +5,7 @@ import { useToast } from '@rific/toaster'
 import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { useBackgroundPause, useSettledWindowDimensions } from '@tastic/core'
 import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
-import { liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useProfiles } from '@tastic/shell'
+import { liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles } from '@tastic/shell'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -105,17 +105,19 @@ export default function GameScreen() {
   // hasProgressRef is mirrored from them once they exist (below).
   const hasProgressRef = useRef(false)
   const { confirmVisible, requestBack, cancelBack } = useQuitConfirmation(() => hasProgressRef.current, safeBack)
+  // The How to Play cards over the first match (the shell's useGuideCovering): it waits until they're closed.
+  const guideCovering = useGuideCovering()
   // Leaving the app mid-match (home, app switch, a phone call, Control Center) latches a pause that
   // only the Paused dialog's Resume clears - see @tastic/core's useBackgroundPause. Skipped once the
   // match is over, or while a dialog already holds the pause by itself.
-  const { backgroundPaused, resume } = useBackgroundPause(() => phase !== 'gameOver' && !settingsOpen && !confirmVisible)
+  const { backgroundPaused, resume } = useBackgroundPause(() => phase !== 'gameOver' && !settingsOpen && !confirmVisible && !guideCovering)
   // Keeps the screen from dimming and locking while a match is up, unless Keep Awake is off in
   // Settings (read live, so the toggle applies mid-match). Expo only does this by itself in
   // development builds, and the OS auto-lock only counts screen touches, so tilt or keyboard
   // steering, or watching the CPU, could let a release build lock mid-match. The setting and the
   // expo-keep-awake module are @rific/core's, from Providers.tsx's KeepAwakeBridge.
   useKeepAwake('game')
-  const paused = settingsOpen || confirmVisible || backgroundPaused
+  const paused = settingsOpen || confirmVisible || backgroundPaused || guideCovering
 
   const { state, live, drawn, tryAimStart, aimUpdate, aimCancel, shoot, applyStrike, nextRound, resetGame, coinFlipDone, faceoffCount, faceoffHold, faceoffLive, faceoffReady, faceoffTap, faceoffTimeout, faceoffLaunch, faceoffRestart, tripleTapPress, tripleTapSwipe, tripleTapClashEnd, setInterceptTouch } = useGameState(board, scoreToWin, tipoffMode, friction, controlScheme, paused, interceptThreshold)
   const { phase, puck, aim, interceptAim, currentPlayer, scores, bounceCount, lastScoredGoal, wellEnterCount, lastWellPolarity, goalDoorHitCount, lastGoalDoorSide, faceoff, tripleTap } = state
@@ -652,7 +654,7 @@ export default function GameScreen() {
   // (no "off target" case for a key the way there is for a touch), so pressing the wrong key
   // forfeits exactly like tapping the wrong circle.
   useEffect(() => {
-    if (Platform.OS !== 'web' || phase !== 'faceoff') return
+    if (Platform.OS !== 'web' || phase !== 'faceoff' || guideCovering) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return
       const ready = faceoff?.stage === 'ready'
@@ -672,7 +674,7 @@ export default function GameScreen() {
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [stableFaceoffZoneTap, stableFaceoffReady, faceoff?.stage, phase])
+  }, [stableFaceoffZoneTap, stableFaceoffReady, faceoff?.stage, phase, guideCovering])
 
   // Gesture worklets must not call these callbacks through scheduleOnRN directly: worklets holds a strong
   // native reference to every scheduleOnRN target for as long as the gesture (cached on this component)
@@ -727,7 +729,8 @@ export default function GameScreen() {
   // lifecycle, and two near-simultaneous touches in different regions isn't a reliably-specified
   // multitouch race for one recognizer to arbitrate. .onBegin fires on initial contact, before
   // RNGH's own tap-recognition (duration/distance) resolves - the correct low-latency instant to
-  // timestamp a reaction, rather than waiting for .onEnd. Only enabled during 'faceoff' -
+  // timestamp a reaction, rather than waiting for .onEnd. Only enabled during 'faceoff' (never under How
+  // to Play, whose cards come up a moment after the board) -
   // pointerEvents is toggled the same way below so these transparent zones don't intercept the
   // normal puck-drag gesture underneath them the rest of the time, even though they're mounted as
   // later (and so visually topmost) siblings of the board.
@@ -755,15 +758,15 @@ export default function GameScreen() {
     () =>
       Gesture.Tap()
         .onBegin((e) => scheduleOnRN(callWorkletCallback, faceoffTouchKey, 1, e.absoluteX, e.absoluteY - boardAreaMarginTop))
-        .enabled(phase === 'faceoff'),
-    [faceoffTouchKey, phase, boardAreaMarginTop]
+        .enabled(phase === 'faceoff' && !guideCovering),
+    [faceoffTouchKey, phase, guideCovering, boardAreaMarginTop]
   )
   const p2TapGesture = useMemo(
     () =>
       Gesture.Tap()
         .onBegin((e) => scheduleOnRN(callWorkletCallback, faceoffTouchKey, 2, e.absoluteX, e.absoluteY - boardAreaMarginTop))
-        .enabled(phase === 'faceoff'),
-    [faceoffTouchKey, phase, boardAreaMarginTop]
+        .enabled(phase === 'faceoff' && !guideCovering),
+    [faceoffTouchKey, phase, guideCovering, boardAreaMarginTop]
   )
 
   // ─── Triple-tap zones ────────────────────────────────────────────────────
@@ -790,8 +793,8 @@ export default function GameScreen() {
   // Confirmed empirically necessary: without it, only a zone's FIRST tap of a draw ever
   // registered - later taps on the same still-mounted recognizer were silently dropped, on both
   // the Tap and Pan sides of the race alike.
-  const p1TripleTapLive = tripleTap !== null && (phase === 'tripleTap' || (tripleTap.clashUntil !== null && tripleTap.swipe[0] === null))
-  const p2TripleTapLive = tripleTap !== null && (phase === 'tripleTap' || (tripleTap.clashUntil !== null && tripleTap.swipe[1] === null))
+  const p1TripleTapLive = !guideCovering && tripleTap !== null && (phase === 'tripleTap' || (tripleTap.clashUntil !== null && tripleTap.swipe[0] === null))
+  const p2TripleTapLive = !guideCovering && tripleTap !== null && (phase === 'tripleTap' || (tripleTap.clashUntil !== null && tripleTap.swipe[1] === null))
   const p1TripleTapGesture = useMemo(() => {
     const tap = Gesture.Tap()
       .onEnd(() => scheduleOnRN(callWorkletCallback, tripleTapReleaseKey, 1, 0, 0, 0, 0))
@@ -822,8 +825,8 @@ export default function GameScreen() {
     () =>
       Gesture.Tap()
         .onBegin(() => scheduleOnRN(callWorkletCallback, coinFlipTapKey))
-        .enabled(phase === 'coinFlip' && !coinFlipStarted),
-    [coinFlipTapKey, phase, coinFlipStarted]
+        .enabled(phase === 'coinFlip' && !coinFlipStarted && !guideCovering),
+    [coinFlipTapKey, phase, coinFlipStarted, guideCovering]
   )
 
   // ─── Derived display values ───────────────────────────────────────────────
@@ -834,7 +837,7 @@ export default function GameScreen() {
   // out from under an in-progress drag if, say, a gravity well transiently pushes the puck's speed
   // back above interceptThreshold before release.
   const canIntercept = phase === 'simulating' && otherPlayer(currentPlayer) !== aiPlayer && (interceptAim !== null || puckInterceptable)
-  const gestureEnabled = ((phase === 'idle' || phase === 'aiming') && currentPlayer !== aiPlayer) || canIntercept
+  const gestureEnabled = !guideCovering && (((phase === 'idle' || phase === 'aiming') && currentPlayer !== aiPlayer) || canIntercept)
 
   // Stable, so MatchOverlays (memoized) skips the renders play makes mid-shot.
   const resetMatch = useCallback(() => resetGame(board), [resetGame, board])

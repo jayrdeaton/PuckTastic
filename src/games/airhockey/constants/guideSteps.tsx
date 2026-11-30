@@ -74,7 +74,7 @@ function twoPlayerStep(touch: boolean, controlScheme: Record<Player, ControlSche
 // (TouchInputLayer's two zones). Copy rules (Jay, 2026-09-24): Title Case titles, short bodies, and
 // only say what's true in every mode. "Your own half" is only a touch rule in two-player (solo
 // touches anywhere on the table), so it lives on the two-player card, not the controls one. There's no
-// card explaining One Player vs Two Player: those buttons are right behind the dialog. The desktop
+// card explaining One Player vs Two Player: that's picked on the loadout, just before. The desktop
 // copy names each seat's live scheme, including 'mouse', and never says swipe or finger.
 export function getGuideSteps({ touch, controlScheme, scoreToWin }: GuideStepsInput): GuideStep[] {
   return [

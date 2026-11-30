@@ -52,8 +52,8 @@ function seatShot(player: Player, scheme: ControlScheme, input: 'touch' | 'deskt
 // 1's picker in the loadout, so their own scheme is the whole story: the CPU's settings.controlScheme[2]
 // is a leftover it never uses. Otherwise, one "you" sentence when both seats share a scheme, and a
 // per-player one when they differ (each seat picks its own), since then no "you" sentence is true for
-// both. gameMode is the persisted last pick (Home sets it before opening the loadout, index.tsx), so on
-// the loadout it's exact; on Home it's the mode that was played last.
+// both. gameMode is seat 2's last pick, so over the first match and on the loadout it's exact; from a
+// tile's rules button on Home it's the mode that was played last.
 function shootBody(touch: boolean, controls: Record<Player, ControlScheme>, mode: GameMode): string {
   const input = touch ? 'touch' : 'desktop'
   if (mode === 'vsCpu' || controls[1] === controls[2]) return SHOOT_BODY[controls[1]][input]
@@ -144,7 +144,7 @@ interface GuideStepsInput {
 //
 // Copy rules (Jay, 2026-09-24): Title Case titles, one-word buttons (the pager's defaults), short
 // bodies, no em dashes or rhetorical questions, and only say what's true for every player who can see
-// the card. No card explaining One Player vs Two Player: those buttons are right behind the dialog.
+// the card. No card explaining One Player vs Two Player: that's picked on the loadout, just before.
 // Off-by-default extras (mid-slide steals, shot preview, board variants) are left out.
 export function getGuideSteps({ touch, mode, controls, tipoff, scoreToWin }: GuideStepsInput): GuideStep[] {
   const steps: GuideStep[] = [
