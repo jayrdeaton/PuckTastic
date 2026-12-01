@@ -29,7 +29,7 @@
         "resourceClass": "m-medium"
       },
       "android": {
-        "gradleCommand": ":app:bundleRelease --max-workers=2",
+        "gradleCommand": ":app:bundleRelease --max-workers=2 --init-script ../gradle/eas.init.gradle",
         "env": {
           "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
         }

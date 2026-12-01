@@ -1,0 +1,27 @@
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
+// Keeps the native compile inside the memory of EAS's Android machine (4 CPUs, 16 GB). Three of Skia's C++ files
+// take 2.4 to 3.9 GB each to compile, and ninja starts them together whatever Gradle's --max-workers says, for both
+// ABIs side by side, beside about 8 GB of Gradle and Kotlin: the machine ran out and Gradle was killed ("Gradle build
+// daemon disappeared unexpectedly"). Loaded by eas.json's gradleCommand, so it isn't in the native project or either
+// fingerprint.
+abstract class NativeCompile implements BuildService<BuildServiceParameters.None> {}
+
+// One native library, for one ABI, compiles at a time
+def nativeCompile = gradle.sharedServices.registerIfAbsent('nativeCompile', NativeCompile) { maxParallelUsages = 1 }
+
+allprojects { project ->
+  project.tasks.matching { it.name.startsWith('buildCMake') }.configureEach { usesService(nativeCompile) }
+
+  // Skia one file at a time, and without the debug info the bundle strips anyway (0.8 GB of its biggest file's 3.9)
+  if (project.name == 'shopify_react-native-skia') {
+    project.pluginManager.withPlugin('com.android.library') {
+      project.android.defaultConfig.externalNativeBuild.cmake.arguments(
+        '-DCMAKE_JOB_POOLS=compile=1',
+        '-DCMAKE_JOB_POOL_COMPILE=compile',
+        '-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O2 -g0 -DNDEBUG'
+      )
+    }
+  }
+}
