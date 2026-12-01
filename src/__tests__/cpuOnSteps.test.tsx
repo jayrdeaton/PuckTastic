@@ -8,6 +8,7 @@ import { SERVE_PAUSE_MS } from '@/shared/paddleGame/constants/game'
 import { useAIOpponent as usePaddlesCpu } from '@/shared/paddleGame/hooks/useAIOpponent'
 import { useGameState as usePaddles } from '@/shared/paddleGame/hooks/useGameState'
 import { computeBoardLayout as paddlesBoard } from '@/shared/paddleGame/utils/board'
+import { mulberry32 } from '@/testUtils/mulberry32'
 
 // The CPU players in Air Hockey, Paddles and Breaker decide after every physics tick, from the live
 // state (useMotionReducer's onStep): a tick that only moves the puck and paddles doesn't render any
@@ -16,8 +17,16 @@ import { computeBoardLayout as paddlesBoard } from '@/shared/paddleGame/utils/bo
 
 const insets = { top: 0, bottom: 0, left: 0, right: 0 }
 
-beforeEach(() => jest.useFakeTimers())
-afterEach(() => jest.useRealTimers())
+// The CPUs' aim is random, so how far a paddle goes is too (Air Hockey's, 32 to 350 over 120 seeds): seeded,
+// since unseeded it came in under the paddle's radius once in a while and failed a release's web deploy.
+beforeEach(() => {
+  jest.useFakeTimers()
+  jest.spyOn(Math, 'random').mockImplementation(mulberry32(1))
+})
+afterEach(() => {
+  jest.restoreAllMocks()
+  jest.useRealTimers()
+})
 
 async function advance(ms: number) {
   for (let t = 0; t < ms; t += 16) {

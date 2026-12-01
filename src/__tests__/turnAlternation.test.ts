@@ -23,6 +23,7 @@ import { CONTROL_SCHEME_SIGN, FRICTION_LEVELS, MAX_FLICK_VELOCITY, MIN_FLICK_VEL
 import { makeReducer } from '@/games/boxhockey/hooks/useGameState'
 import { BoardLayout, ControlScheme, FaceoffState, GameState, Player, TipoffMode } from '@/games/boxhockey/types'
 import { computeFaceoffKnock } from '@/games/boxhockey/utils/faceoff'
+import { mulberry32 } from '@/testUtils/mulberry32'
 
 // ─── Board fixture (same synthetic board physics.test.ts uses - no obstacles, no gravity wells,
 // no goalposts, cornerRadius 0 / behindGoalDepth 0, so geometry is the simplest possible flat
@@ -57,18 +58,6 @@ const MAX_PHYSICS_STEPS = 2000
 
 function other(p: Player): Player {
   return p === 1 ? 2 : 1
-}
-
-// ─── Seeded PRNG (mulberry32) - deterministic so a failure is reproducible from the seed alone. ──
-function mulberry32(seed: number) {
-  let s = seed
-  return function (): number {
-    s |= 0
-    s = (s + 0x6d2b79f5) | 0
-    let t = Math.imul(s ^ (s >>> 15), 1 | s)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
 }
 
 type Rng = () => number

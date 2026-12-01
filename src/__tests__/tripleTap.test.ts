@@ -8,6 +8,7 @@ import { FRICTION_LEVELS, MAX_SPEED, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, TRIPLE_
 import { canTripleTap, combineAndClampVelocity, makeReducer } from '@/games/boxhockey/hooks/useGameState'
 import { BoardLayout, ControlScheme, GameState, Player, TripleTapState } from '@/games/boxhockey/types'
 import { planTripleTapSwipe } from '@/games/boxhockey/utils/aiOpponent'
+import { mulberry32 } from '@/testUtils/mulberry32'
 
 // Same synthetic board faceoff.test.ts/turnAlternation.test.ts use.
 const board: BoardLayout = {
@@ -190,17 +191,6 @@ describe('tripleTap reducer sequencing', () => {
 // does a tripleTap draw's own resolution correctly interact with PHYSICS_STEP's existing,
 // already-tested unconditional turn-flip rules - not re-proving those rules generically (that's
 // turnAlternation.test.ts's own job for 'faceoff'/'coinFlip').
-function mulberry32(seed: number) {
-  let s = seed
-  return function (): number {
-    s |= 0
-    s = (s + 0x6d2b79f5) | 0
-    let t = Math.imul(s ^ (s >>> 15), 1 | s)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 type Reducer = ReturnType<typeof makeReducer>
 
 function driveTripleTapFuzzRun(totalDraws: number, seed: number): { draws: number; goals: number; misses: number } {
