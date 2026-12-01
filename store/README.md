@@ -38,16 +38,12 @@ Limits: title 30, subtitle 30, promotional text 170 (editable any time without r
 
 The description counts 138 achievements (Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39), names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
 
-**What's New for 2.0.0** (in `store.config.json`, 509 characters):
+**What's New for 2.2.0** (in `store.config.json`, 251 characters):
 
-> BoxHockeyTastic is now PuckTastic: four puck games in one app.
->
-> • Air Hockey: the arcade table classic. Guard your goal and fire back, both players at once
-> • Paddles: the arcade original. Get the puck past their paddle
-> • Breaker: the classic brick breaker, on your own or head to head
-> • Pick your opponent in each game: the CPU at Easy, Medium, or Hard, or a friend across the table
-> • Stats and achievements for every game, 138 in all
-> • Your players, Box Hockey settings, stats, and achievements come with you
+> • Smoother play and quicker starts, most of all on older phones
+> • A fairer face-off: the puck leaves the center spot cleanly
+> • How to Play opens over the board the first time you play each game
+> • Favorite a player to keep them at the top of every list
 
 ## Screenshots (uploaded by hand)
 

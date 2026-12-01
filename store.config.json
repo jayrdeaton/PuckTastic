@@ -1,7 +1,7 @@
 {
   "configVersion": 0,
   "apple": {
-    "version": "2.1.0",
+    "version": "2.2.0",
     "copyright": "2026 Infinite Token LLC",
     "categories": [
       [
@@ -31,7 +31,7 @@
           "offline",
           "local"
         ],
-        "releaseNotes": "BoxHockeyTastic is now PuckTastic: four puck games in one app.\n\n• Air Hockey: the arcade table classic. Guard your goal and fire back, both players at once\n• Paddles: the arcade original. Get the puck past their paddle\n• Breaker: the classic brick breaker, on your own or head to head\n• Pick your opponent in each game: the CPU at Easy, Medium, or Hard, or a friend across the table\n• Stats and achievements for every game, 138 in all\n• Your players, Box Hockey settings, stats, and achievements come with you",
+        "releaseNotes": "• Smoother play and quicker starts, most of all on older phones\n• A fairer face-off: the puck leaves the center spot cleanly\n• How to Play opens over the board the first time you play each game\n• Favorite a player to keep them at the top of every list",
         "marketingUrl": "https://games.infinitetoken.com/pucktastic",
         "supportUrl": "https://games.infinitetoken.com/support",
         "privacyPolicyUrl": "https://games.infinitetoken.com/privacy"
