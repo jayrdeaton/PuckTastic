@@ -36,7 +36,7 @@ eas metadata:push
 
 Limits: title 30, subtitle 30, promotional text 170 (editable any time without review), description 4000, keywords 100 in total with the commas (97 used). Keywords don't repeat the title or subtitle's words ("four", "puck", "games", "ads" are indexed from the subtitle; "PuckTastic" is one word, so it doesn't match a search for "puck" or "hockey" on its own, which is why "hockey" leads the keywords). No "pong" or "breakout": those are Atari's marks, and the app never names them.
 
-The description counts 138 achievements (Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39), names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
+The description says "over 130 achievements", a floor rather than the exact count (138 today: Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39), so an over-the-air update can add more without a new store version (Jay, 2026-12-01); the 07-stats caption says the same. It also names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
 
 **What's New for 2.2.0** (in `store.config.json`, 251 characters):
 
@@ -125,7 +125,7 @@ The tools (simulator setup, the slim build, frame picking, the compositor, the a
    - **05-breaker:** `--mode solo`, Breaker, Ready, record, then hold a finger on your side for 20 s, moving it slowly from side to side. Use a frame with some bottom-row bricks gone and the puck coming off them, before Out of Lives.
    - **06-boards:** `--mode twoPlayer`, Box Hockey, tap the board dial (the first one).
    - **07-stats:** the trophy on Home, then the Achievements tab.
-4. The skill's `compose.mjs store/screenshots.json` (writes every set, Android's included, so capture Android's too or compose with a copy that lists only the iOS devices)
+4. The skill's `compose.mjs store/screenshots.json` (every set, Android's included), or `--devices iphone,iphone-medium,ipad` for the iOS sets alone
 5. Clear Sam and Riley out of the simulators' shared Tastic roster, or the next app shot on them shows them too: PuckTastic copies its seeded profiles into the empty App Group (`@tastic/profile`'s `resolveInitialProfiles`). Shut the simulators down, then remove `sharedProfiles` from `group.com.infinitetoken.tastic.plist` in each one's `data/Containers/Shared/AppGroup/<id>/Library/Preferences/` (`plutil -remove sharedProfiles <plist>`)
 
 The seed writes `pucktastic:root` with the pack's store keys (`boxhockeySettings`, `boxhockeyAchievements`, `opponent` and so on), so it needs a PuckTastic build (from 2026-10-24); an older install ignores it and opens with sound on and How to Play unseen.

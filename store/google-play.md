@@ -51,7 +51,7 @@ Four tabletop puck games in one app: Box Hockey, Air Hockey, Paddles and Breaker
 • Two players face to face on one device, or one against the CPU (Easy, Medium, or Hard)
 • Tilt Control: in Paddles and Breaker, tilt your phone or tablet to steer when you're the only player
 • Set each game's score to win, puck speed, and more
-• Player profiles, stats, and 138 achievements across the four games
+• Player profiles, stats, and over 130 achievements across the four games
 • Light and dark mode, on phones and tablets
 • Plays offline
 
@@ -73,7 +73,7 @@ Open source on GitHub: https://github.com/jayrdeaton/PuckTastic
   4. Paddles, the Arcade Original: "Paddles against the CPU: the puck crosses the court toward the red paddle, the blue paddle at the far end."
   5. Break Every Brick: "Breaker played alone: rows of bricks with some knocked out, and the puck heading back to the paddle."
   6. Pick Your Board: "Box Hockey's setup screen with the board picker open: Classic, Gauntlet and Gravity."
-  7. Stats and 138 Achievements: "The Stats screen: a player's wins, goals and streaks, and achievements in bronze, silver and gold."
+  7. Over 130 Achievements: "The Stats screen: a player's wins, goals and streaks, and achievements in bronze, silver and gold."
 - **Tablet screenshots:** none yet (optional on Play). Taking them needs an Android tablet emulator, and there's only the one phone AVD (`Pixel_9`) for every app.
 
 How the phone screenshots were made (2026-11-11): the shared `Pixel_9` emulator (Android 16, 1080x2424, audio off), a local release build from `npx expo prebuild -p android --clean` and `./gradlew app:assembleRelease -PreactNativeArchitectures=arm64-v8a`, with `debuggable true` added by hand to the release build type in the gitignored `android/app/build.gradle` so the seed can be copied in (never in a store build). SystemUI demo mode (9:41, full battery and bars, no notifications) and dark mode, as in the skill's Google Play reference. The seed is the App Store's (`store/seed/`), written with `python3 store/seed/write-store.py emulator-5554 --android [options]` (AsyncStorage's legacy `RKStorage` SQLite file, copied in with `run-as`; the app is stopped first). The same shots as on iOS (`store/README.md`, Screenshot notes), then `compose.mjs store/screenshots.json` (the `android` device: a bezel with the punch hole, the caption under 20% of the canvas). What worked on the emulator under load:
