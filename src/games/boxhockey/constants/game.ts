@@ -24,20 +24,9 @@ export const SHOT_PREVIEW_LENGTH_RATIOS: Record<ShotPreviewLength, number> = {
 }
 export const WALL_RESTITUTION = 0.72
 export const MAX_SPEED = 22
-// 'flick' scheme ONLY (see ControlScheme in types/index.ts) - release speed (points/sec, from
-// react-native-gesture-handler's own velocityX/velocityY) at/above which a shot maxes out at
-// MAX_SPEED. 'pull'/'push' never read this; their power comes from drag DISTANCE instead (see
-// MAX_STICK_PULLBACK_PIXELS below). Retuned down from an initial 2200 - real user feedback was that
-// a firm, deliberate flick still felt like it wasn't "translating" into real power, which pointed at
-// this ceiling being set for a harder flick than most people actually throw. Still a feel-tuned
-// value, not a hard-science one - retune here if shots max out too easily/rarely on a real device.
-export const MAX_FLICK_VELOCITY = 1300
-// 'flick' scheme ONLY. Release speed floor below which the shot is treated as too weak to count -
-// see resolveStrikeVelocity in useGameState.ts (ANDed with MIN_SHOOT_DRAG below: a flick needs BOTH
-// real distance AND real speed, so a fast-but-tiny jitter and a slow-but-long drag both cancel
-// cleanly instead of firing a limp accidental shot). Scaled down alongside MAX_FLICK_VELOCITY above
-// so the floor stays the same ~14% fraction of the ceiling.
-export const MIN_FLICK_VELOCITY = 180
+// A flick's power and the minimum drag and speed of any shot are shared with Disc Hockey
+// (src/shared/flick.ts, 2026-12-03).
+export { MAX_FLICK_VELOCITY, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG } from '@/shared/flick'
 // One-pole exponential-smoothing factor applied to the live velocity reading stored on
 // AimIndicator.vx/vy - display-only (drives Board.tsx's live flick-preview direction/power while
 // aiming in 'flick' mode), since RNGH's raw per-frame velocity is noisy enough to jitter the
@@ -55,16 +44,6 @@ export const AIM_VELOCITY_SMOOTHING_ALPHA = 0.3
 // for the stick specifically (was MAX_DRAG_PIXELS) since 'flick' has its own separate, unrelated
 // power cap (MAX_FLICK_VELOCITY above).
 export const MAX_STICK_PULLBACK_PIXELS = 160
-// Universal across all three ControlSchemes - below this drag DISTANCE (finger's net displacement
-// from where it first touched down to where it released), the shot is treated as too weak to count
-// (see resolveStrikeVelocity in useGameState.ts). For 'pull'/'push' this is their ONLY gate; for
-// 'flick' it's ANDed with MIN_FLICK_VELOCITY above (see that constant's own comment for why both
-// exist for that scheme). Bumped from the original 12 per user feedback ("really hard to release a
-// shot so you can set up again") - 12px was tight enough to be an unreliable target in practice,
-// undersized even against Board.tsx's own phantom-puck cancel-zone indicator (drawn at radius
-// puckRadius, which comfortably exceeds 12px at every puck size), so the visual affordance implied
-// a bigger safe-return zone than the actual threshold honored.
-export const MIN_SHOOT_DRAG = 28
 // 'flick' scheme ONLY. A flick has to be a short, decisive gesture - real box hockey doesn't let
 // you "guide" the puck by holding the stick against it. If a flick drag is still live this long
 // after AIM_START (see game.tsx's flickGestureRef/auto-commit effect), it auto-commits using the
@@ -332,32 +311,5 @@ export const COLORS = {
   wellRepel: '#F59E0B'
 } as const
 
-// Coin-flip tip-off ceremony (see useGameState.ts's 'coinFlip' phase and Board.tsx's rendering) -
-// purely cosmetic, played once at the start of a 'coinFlip'-mode game over a winner/puck placement
-// that's already final the instant it starts (see TipoffMode's doc comment in types/index.ts).
-// Gated behind a tap (game.tsx's coinFlipStarted) rather than firing on its own - somebody has to
-// actually flip it - and until that tap, Board.tsx shows only a plain neutral ring at board center,
-// breathing with the same invite-pulse language 'faceoff' mode's own ready-check circles already
-// use (see Board.tsx's p1ReadyPulse/p2ReadyPulse), no separate text prompt of its own. That ring IS
-// already the coin's own eventual size/position, so the tap hands off straight into the sequence
-// below with no separate "grow into place" beat first:
-//   1. Spin - rapid rotation, squashing to a sliver and swapping face color each half-turn before
-//      landing exactly on the winner's face.
-//   2. Hold - a brief beat to register that landed face.
-//   3. Fade - that face color bleeds to black while a ring in the same color fades in, becoming
-//      the puck's own black-fill/colored-ring look.
-//   4. Depart - shrinks and slides from board center back down to the puck's actual resting spot,
-//      landing pixel-identical to where the real puck appears the instant game.tsx's own
-//      COIN_FLIP_TOTAL_MS timer (started on the same tap) flips phase to 'idle'.
-export const COIN_FLIP_SPIN_MS = 1100
-export const COIN_FLIP_HOLD_MS = 200
-export const COIN_FLIP_FADE_MS = 250
-export const COIN_FLIP_TRAVEL_MS = 400
-export const COIN_FLIP_TOTAL_MS = COIN_FLIP_SPIN_MS + COIN_FLIP_HOLD_MS + COIN_FLIP_FADE_MS + COIN_FLIP_TRAVEL_MS
-// Half-turns the coin completes before landing (plus one more if the result lands on player 2's
-// face - see Board.tsx) - high enough to read as a real spin, not a couple of lazy wobbles.
-export const COIN_FLIP_BASE_HALF_TURNS = 8
-// Floor on the coin's horizontal squash (see Board.tsx's coinFlipScaleX) - 0 would make the
-// edge-on instant a literal zero-width invisible line for a frame; a small floor keeps a thin
-// sliver visible throughout the spin instead.
-export const COIN_FLIP_MIN_SCALE_X = 0.08
+// The coin flip tip-off's timing is shared with Disc Hockey (src/shared/coinFlip.tsx, 2026-12-03).
+export { COIN_FLIP_BASE_HALF_TURNS, COIN_FLIP_FADE_MS, COIN_FLIP_HOLD_MS, COIN_FLIP_MIN_SCALE_X, COIN_FLIP_SPIN_MS, COIN_FLIP_TOTAL_MS, COIN_FLIP_TRAVEL_MS } from '@/shared/coinFlipTiming'

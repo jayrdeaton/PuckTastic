@@ -40,10 +40,10 @@ describe('the web pages', () => {
   })
 
   it('name every game in the pack, and count them right', () => {
-    expect(games).toHaveLength(4)
+    expect(games).toHaveLength(5)
     for (const game of games) expect(PACK_DESCRIPTION).toContain(game.title)
-    expect(PACK_DESCRIPTION).toMatch(/^Four /)
-    expect(GAME_DESCRIPTION).toContain(' four ')
+    expect(PACK_DESCRIPTION).toMatch(/^Five /)
+    expect(GAME_DESCRIPTION).toContain(' five ')
   })
 
   it.each(games.map((g) => [g.title, g]))('give %s a page of its own, canonical at the screen Home opens', (title, game) => {

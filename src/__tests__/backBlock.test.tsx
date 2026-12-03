@@ -171,8 +171,8 @@ const DIALOG = /<ConfirmDialog\b[^>]*\btitle='(Quit Match\?|Paused)'[^>]*\/>/g
 describe('the play screens', () => {
   const screens = sourceFiles(SRC).filter((file) => readFileSync(file, 'utf8').includes("title='Quit Match?'"))
 
-  it('are the three with a Quit Match?', () => {
-    expect(screens.map((file) => relative(SRC, file)).sort()).toEqual([join('games', 'airhockey', 'PlayScreen.tsx'), join('games', 'boxhockey', 'PlayScreen.tsx'), join('shared', 'paddleGame', 'PlayScreen.tsx')])
+  it('are the four with a Quit Match?', () => {
+    expect(screens.map((file) => relative(SRC, file)).sort()).toEqual([join('games', 'airhockey', 'PlayScreen.tsx'), join('games', 'boxhockey', 'PlayScreen.tsx'), join('games', 'dischockey', 'PlayScreen.tsx'), join('shared', 'paddleGame', 'PlayScreen.tsx')])
   })
 
   it('each hold the route with useBackBlock', () => {
@@ -181,7 +181,7 @@ describe('the play screens', () => {
 
   it('never quit Quit Match? or Paused with safeBack', () => {
     const dialogs = screens.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(DIALOG)].map((match) => ({ file: relative(SRC, file), dialog: match[0] })))
-    expect(dialogs).toHaveLength(6)
+    expect(dialogs).toHaveLength(8)
     expect(dialogs.filter(({ dialog }) => /safeBack/.test(dialog))).toEqual([])
   })
 })

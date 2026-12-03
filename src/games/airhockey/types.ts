@@ -1,6 +1,7 @@
 import { AchievementDefinition as BaseAchievementDefinition, DayStreakState, OutcomeRecord, RoundResult, WinStreakState } from '@tastic/achievements'
 
 import type { ControlScheme } from '@/shared/controlScheme'
+import type { GoalSide, PuckState, RinkLayout } from '@/shared/rink/types'
 
 export type Player = 1 | 2
 
@@ -62,71 +63,15 @@ export interface Settings {
   controlScheme: Record<Player, ControlScheme>
 }
 
-export interface Obstacle {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+// The rink's own shapes are shared with Disc Hockey (src/shared/rink, moved out of here 2026-12-03).
+export type { GoalAxis, GoalPost, GoalSide, Obstacle, PuckState } from '@/shared/rink/types'
 
-// A small round peg at one edge of a goal mouth - same shape/role as BoxHockey's GoalPost.
-// Deliberately its own shape, not an Obstacle: a post is round (circleVsCircle gives a true
-// curved deflection unlike a rect's flat faces/hard corners) and colored per-goal rather than
-// the neutral wall color.
-export interface GoalPost {
-  x: number
-  y: number
-  radius: number
-  player: Player
-}
-
-// Which physical screen axis the two goals sit on - 'vertical' (top/bottom) in face-to-face
-// portrait, 'horizontal' (left/right) in side-by-side landscape. See computeBoardLayout in
-// utils/board.ts, the one place this actually branches geometry.
-export type GoalAxis = 'vertical' | 'horizontal'
-
-// Board/physics/AI all work in a single CANONICAL local space, always as if the device were
-// face-to-face portrait: player 1 defends the local bottom, player 2 the local top (see
-// playerGoalSide in utils/board.ts) - regardless of the real device orientation. GoalAxis records
-// which REAL screen axis the goals actually sit on for exactly one purpose: game.tsx rotates the
-// whole board+input tree by ±90° (a single React Native transform) when it's 'horizontal', so
-// side-by-side landscape shows the same local geometry correctly mapped onto a wide screen. Every
-// other consumer - physics, rendering inside the board, touch handling, the AI - reads/writes
-// plain local coordinates and never has to branch on this at all; RNGH reports touch coordinates
-// relative to the (already-rotated) view they land on, so no manual coordinate transform code is
-// needed anywhere outside that one wrapping rotation.
-export type GoalSide = 'top' | 'bottom'
-
-export interface BoardLayout {
-  x: number
-  y: number
-  width: number
-  height: number
-  goalAxis: GoalAxis
-  wallThickness: number
-  goalWidth: number
-  // Goal opening's [start, end] along the local x axis (the short/paddle-clamp axis).
-  goalStart: number
-  goalEnd: number
-  puckRadius: number
+// Air Hockey's rink: the shared rink plus its mallets' radius. Board/physics/AI all work in the
+// shared canonical LOCAL space (always as if the device were face-to-face portrait: player 1 defends
+// the local bottom, player 2 the local top - see playerGoalSide); the play screen turns the whole
+// rink and its input by +90 when goalAxis is 'horizontal'.
+export interface BoardLayout extends RinkLayout {
   paddleRadius: number
-  centerX: number
-  centerY: number
-  // Always empty - an open rink has no center divider (unlike BoxHockey's classic/gauntlet
-  // variants) - but stepPhysics' obstacle-collision loop is otherwise reused unmodified, so the
-  // field/type stays rather than deleting a working, well-tested code path.
-  obstacles: Obstacle[]
-  goalPosts: GoalPost[]
-  // Both 0 unless Settings.rink is on - see computeBoardLayout in utils/board.ts.
-  cornerRadius: number // rounded-corner radius at the 4 outer boundary corners
-  behindGoalDepth: number // how far the true collision boundary extends past the goal line, behind each goal
-}
-
-export interface PuckState {
-  x: number
-  y: number
-  vx: number
-  vy: number
 }
 
 // A paddle's vx/vy are DERIVED each physics tick from how far its position moved since the last

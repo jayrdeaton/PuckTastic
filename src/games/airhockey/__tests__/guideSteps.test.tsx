@@ -1,9 +1,9 @@
 import { DirectionKeysHint, type SeatDevice, SeatDevicesHint, SwipeHint } from '@tastic/hud/guide'
 
-import { GuideScoreArcs } from '@/games/airhockey/components/GuideArt'
 import { getGuideSteps } from '@/games/airhockey/constants/guideSteps'
 import { DEFAULT_SETTINGS } from '@/games/airhockey/redux/settingsSlice'
 import type { ControlScheme, Player } from '@/games/airhockey/types'
+import { GuideScoreArcs } from '@/shared/GuideScoreArcs'
 
 const DEFAULT_SCHEMES = DEFAULT_SETTINGS.controlScheme
 const ALL_SCHEMES: ControlScheme[] = ['mouse', 'wasd', 'arrows', 'ijkl', 'numpad']

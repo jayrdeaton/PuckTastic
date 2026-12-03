@@ -13,8 +13,9 @@ describe("the 2 Player loadout's seating", () => {
     for (const game of games) if (game.seatTwo?.includes('person')) expect(game.sideBySideAtComputer).toBe(true)
   })
 
-  it("follows the window's shape on a phone or tablet in every game but Box Hockey", () => {
+  it("follows the window's shape on a phone or tablet in every game but Box Hockey and Disc Hockey, face to face in any window", () => {
     expect(byId.boxhockey.sideBySideWhenWide).toBeUndefined()
+    expect(byId.dischockey.sideBySideWhenWide).toBeUndefined()
     for (const id of ['airhockey', 'paddles', 'breaker']) expect(byId[id].sideBySideWhenWide).toBe(true)
   })
 })

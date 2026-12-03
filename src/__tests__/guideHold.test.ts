@@ -9,7 +9,7 @@ import { games } from '@/pack'
 // doesn't come back to the Paused dialog as well. Scanned, since each play screen is a whole Skia board.
 
 const SRC = join(__dirname, '..')
-const SCREENS = ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx']
+const SCREENS = ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx', 'games/dischockey/PlayScreen.tsx']
 const source = (screen: string) => readFileSync(join(SRC, screen), 'utf8')
 
 it('opens every game over its board', () => {
@@ -24,6 +24,13 @@ it.each(SCREENS)('%s holds its match under its cards', (screen) => {
 
 // Box Hockey's taps, drags and keys follow its phase rather than `paused`, and its face-off is waiting for
 // both players' first tap the moment the board comes up.
+// Disc Hockey's flicks and its coin flip's tap wait too.
+it("holds Disc Hockey's every way in", () => {
+  const discHockey = source(SCREENS[3])
+  expect(discHockey).toMatch(/<TouchInputLayer\b[^>]*\benabled=\{!paused && phase !== 'coinFlip'\}/)
+  expect(discHockey).toContain('{coinFlipAwaiting && !guideCovering && <Pressable')
+})
+
 it("holds Box Hockey's every way in", () => {
   const boxHockey = source(SCREENS[0])
   expect(boxHockey).toContain("phase !== 'faceoff' || guideCovering) return")

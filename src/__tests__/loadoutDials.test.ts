@@ -3,6 +3,7 @@ import { join } from 'path'
 
 import { LOADOUT_SHARED_CONTROLS_IDS as AIR_HOCKEY_IDS } from '@/games/airhockey/components/LoadoutSharedControls'
 import { LOADOUT_SHARED_CONTROLS_IDS as BOX_HOCKEY_IDS } from '@/games/boxhockey/components/LoadoutSharedControls'
+import { LOADOUT_SHARED_CONTROLS_IDS as DISC_HOCKEY_IDS } from '@/games/dischockey/components/LoadoutSharedControls'
 import { LOADOUT_SHARED_CONTROLS_IDS as PADDLE_IDS } from '@/shared/paddleGame/components/LoadoutSharedControls'
 
 // Each game's loadout dials (hud's SectionedDropdown, every open menu titled with its accessibilityLabel since hud 0.39). Jay,
@@ -26,27 +27,32 @@ function dials(file: string) {
 const BOX_HOCKEY = 'games/boxhockey/components/LoadoutSharedControls.tsx'
 const AIR_HOCKEY = 'games/airhockey/components/LoadoutSharedControls.tsx'
 const PADDLE = 'shared/paddleGame/components/LoadoutSharedControls.tsx'
+const DISC_HOCKEY = 'games/dischockey/components/LoadoutSharedControls.tsx'
 
 describe("the loadouts' dials", () => {
   it.each([
     [BOX_HOCKEY, BOX_HOCKEY_IDS],
     [AIR_HOCKEY, AIR_HOCKEY_IDS],
-    [PADDLE, PADDLE_IDS]
+    [PADDLE, PADDLE_IDS],
+    [DISC_HOCKEY, DISC_HOCKEY_IDS]
   ])('%s hands the shell the ids of the dials it draws', (file, ids) => {
     expect(dials(file).map((dial) => dial.id)).toEqual(ids)
   })
 
   it('give puck speed and every size a dial of its own', () => {
-    for (const file of [BOX_HOCKEY, AIR_HOCKEY, PADDLE]) {
+    for (const file of [BOX_HOCKEY, AIR_HOCKEY, PADDLE, DISC_HOCKEY]) {
       for (const dial of dials(file).filter((d) => /speed|size/i.test(d.label))) expect(dial).toEqual(expect.objectContaining({ sections: 1 }))
     }
     expect(dials(BOX_HOCKEY).map((d) => d.label)).toEqual(expect.arrayContaining(['Puck speed', 'Puck size']))
     expect(dials(PADDLE).map((d) => d.label)).toEqual(expect.arrayContaining(['Paddle size', 'Puck speed']))
   })
 
-  it("keep Air Hockey's paddle size on its own icon, apart from puck size's circles", () => {
+  it("keep Air Hockey's paddle size and Disc Hockey's disc size on their own icon, apart from puck size's circles", () => {
     const air = dials(AIR_HOCKEY)
     expect(air.find((d) => d.id === 'paddleSize')?.staticIcon).toBe(true)
     expect(air.find((d) => d.id === 'puckSize')?.staticIcon).toBe(false)
+    const disc = dials(DISC_HOCKEY)
+    expect(disc.find((d) => d.id === 'discSize')?.staticIcon).toBe(true)
+    expect(disc.find((d) => d.id === 'puckSize')?.staticIcon).toBe(false)
   })
 })

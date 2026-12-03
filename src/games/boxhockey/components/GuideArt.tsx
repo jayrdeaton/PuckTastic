@@ -110,18 +110,6 @@ export function GuideFaceoffArt({ keys }: { keys: boolean }) {
   )
 }
 
-// "Flip for the First Shot": the coin Board.tsx spins at center ice, one face in each seat's color.
-export function GuideCoinArt() {
-  const { colors } = useAutoPaperTheme()
-
-  return (
-    <View accessible accessibilityLabel='A coin with one face in each player’s color' style={[styles.coin, { borderColor: colors.onSurface }]}>
-      <View style={[styles.coinFace, { backgroundColor: colors.primary }]} />
-      <View style={[styles.coinFace, { backgroundColor: colors.secondary }]} />
-    </View>
-  )
-}
-
 // "Tap Together, Then Swipe": three taps, then a swipe (touch only: the Triple Tap tip-off is hidden on web,
 // see loadout.tsx's TIPOFF_MODE_OPTIONS).
 export function GuideTripleTapArt() {
@@ -142,17 +130,6 @@ const GOAL_WIDTH = 24
 const FACEOFF_CIRCLE_SIZE = 26
 
 const styles = StyleSheet.create({
-  coin: {
-    borderRadius: 32,
-    borderWidth: 2,
-    flexDirection: 'row',
-    height: 64,
-    overflow: 'hidden',
-    width: 64
-  },
-  coinFace: {
-    flex: 1
-  },
   device: {
     borderRadius: 16,
     borderWidth: 2,

@@ -1,10 +1,10 @@
 import { FrictionLevel, PaddleSizeLevel, PuckSizeLevel } from '@/games/airhockey/types'
 
-// Real physical/motion constants, unchanged from BoxHockey - a wall bounce, a puck's own top
-// speed, and "at rest" all mean the same thing regardless of what's driving the puck around.
-export const WALL_RESTITUTION = 0.72
+// The rink's own constants are shared with Disc Hockey (src/shared/rink/constants.ts, 2026-12-03).
+export { DESKTOP_WEB_MIN_WIDTH, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, STOP_THRESHOLD, WALL_RESTITUTION, WALL_THICKNESS } from '@/shared/rink/constants'
+
+// The puck's own top speed, unchanged from BoxHockey.
 export const MAX_SPEED = 22
-export const STOP_THRESHOLD = 0.12
 export const SCORE_TO_WIN = 5
 
 // Per-round puck deceleration tier (see FrictionLevel and stepPhysics in utils/physics.ts, where
@@ -51,21 +51,6 @@ export const PADDLE_SIZE_RATIOS: Record<PaddleSizeLevel, number> = {
 // the same ~30% gap around a centered paddle that a real air-hockey mallet/puck leaves around a
 // real table's goal.
 export const GOAL_OPEN_FRACTION = 0.3
-
-// Radius of each rink faceoff circle, as a fraction of the board's width - ported from BoxHockey
-// unchanged (its FACEOFF_ZONE_RADIUS_RATIO). AirHockey has no turn-based faceoff draw for these
-// to gate, so Board.tsx only ever renders their permanent resting chrome (ring + center dot),
-// never BoxHockey's live/pulse/ripple states - but useGameState's GOAL_SERVE does use their
-// positions functionally, as the scored-on player's post-goal puck spawn (see faceoffZoneCenter
-// in utils/board.ts).
-export const FACEOFF_ZONE_RADIUS_RATIO = 0.15
-
-export const WALL_THICKNESS = 10
-// Goal line stroke width (Board.tsx's 4 goal-line <Line> segments and 2 zone-line segments).
-// Also reused as the perimeter wall/rink-pocket thickness fed into computeBoardLayout (see its
-// wallThickness local) - same BoxHockey convention: "walls as thin as the goal line" stays a
-// real equality rather than two independently-tuned literals that could drift apart.
-export const GOAL_LINE_STROKE_WIDTH = 4
 
 // Goal door flash (Board.tsx, driven by physics.ts's goalDoorHit/useGameState's goalDoorHitCount)
 // - the invisible one-way door at the goal mouth (open front-to-back, solid back-to-front) flares
@@ -136,11 +121,6 @@ export const PADDLE_MASS_RATIO = 3
 // the mallets stay where they are (see GOAL_SERVE) - real air hockey re-serves fast, no faceoff
 // ceremony.
 export const GOAL_SERVE_PAUSE_MS = 900
-
-// Threshold (in CSS px) above which web is treated as "desktop" rather than phone-shaped - the
-// one context that fixes the board to TABLE_LONG_TO_SHORT_RATIO and draws literal perimeter
-// walls, since there's no physical device edge of its own to lean on there.
-export const DESKTOP_WEB_MIN_WIDTH = 768
 
 // Also the app's own theme identity: redux/store.ts feeds these straight into @rific/auto-paper as
 // the primary/secondary of its color triad (tertiary derived via getThirdColor) AND as

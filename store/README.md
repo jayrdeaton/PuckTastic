@@ -22,7 +22,7 @@ Every later version: `npm run verify`, `jrd ship build production`, `eas submit 
 
 ## Pushed by EAS Metadata (`store.config.json`)
 
-Title (`PuckTastic`), subtitle (`Four Puck Games. No Ads.`), promotional text, description, keywords, What's New (`releaseNotes`), marketing/support/privacy URLs (`games.infinitetoken.com/pucktastic`, `/support`, `/privacy`), copyright and categories (Games > Sports, Casual). Not the age rating (below).
+Title (`PuckTastic`), subtitle (`Five Puck Games. No Ads.`), promotional text, description, keywords, What's New (`releaseNotes`), marketing/support/privacy URLs (`games.infinitetoken.com/pucktastic`, `/support`, `/privacy`), copyright and categories (Games > Sports, Casual). Not the age rating (below).
 
 ```bash
 eas metadata:lint
@@ -34,9 +34,9 @@ eas metadata:push
 
 `push` edits the version matching `apple.version` (2.0.0, kept equal to `app.json`'s `expo.version`). Without it push fails with "missing versionString" and quietly skips the copyright, promotional text, description, keywords and the support/marketing URLs.
 
-Limits: title 30, subtitle 30, promotional text 170 (editable any time without review), description 4000, keywords 100 in total with the commas (97 used). Keywords don't repeat the title or subtitle's words ("four", "puck", "games", "ads" are indexed from the subtitle; "PuckTastic" is one word, so it doesn't match a search for "puck" or "hockey" on its own, which is why "hockey" leads the keywords). No "pong" or "breakout": those are Atari's marks, and the app never names them.
+Limits: title 30, subtitle 30, promotional text 170 (editable any time without review), description 4000, keywords 100 in total with the commas (97 used). Keywords don't repeat the title or subtitle's words ("five", "puck", "games", "ads" are indexed from the subtitle; "PuckTastic" is one word, so it doesn't match a search for "puck" or "hockey" on its own, which is why "hockey" leads the keywords). No "pong" or "breakout": those are Atari's marks, and the app never names them.
 
-The description says "over 130 achievements", a floor rather than the exact count (138 today: Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39), so an over-the-air update can add more without a new store version (Jay, 2026-12-01); the 07-stats caption says the same. It also names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
+The description says "over 130 achievements", a floor rather than the exact count (175 today: Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39, Disc Hockey 37), so an over-the-air update can add more without a new store version (Jay, 2026-12-01); the 07-stats caption says the same. It also names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
 
 **What's New for 2.2.0** (in `store.config.json`, 251 characters):
 

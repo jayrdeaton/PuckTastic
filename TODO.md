@@ -20,6 +20,10 @@ Deferred to ship SDK 58 the same day:
 - **React Native 0.88 strict types.** `@infinitetoken/tsconfig` 0.6 resolves React Native 0.88's legacy types, and React Native drops them after 0.88. This app's own code is already clean under the strict types (checked 2026-10-16 with `customConditions: ["react-native"]` only); the errors it sees are all in package source it type-checks (`@tastic/hud` 15, `@tastic/split-screen` 6, `@rific/auto-paper` 3, `@tastic/profile` 3, `@tastic/core` 1, `@rific/updater` 1). Fix those packages first (their TODO.md files), then drop the deferral.
 - ✅ **Web tab title in the static HTML.** Done 2026-11-11 (CLAUDE.md, "Search and link previews"): every route exports `generateMetadata()`, so each exported page has its title, description, canonical link and link preview, and draws its own title for after hydration. Left: `@tastic/shell`'s `Fonts.tsx` still renders `<Head>` with the app's name, which each page's own title overrides; drop it in the shell once every pack draws its own.
 
+## Disc Hockey: the fifth game (built 2026-12-03)
+
+Turn-based hockey with three discs a side, built from `docs/three-on-three.md` (CLAUDE.md, "Disc Hockey"). Left before it ships: a device check (the Stylo's frame rate and CPU think time, the flick's feel), Jay's icon art, new store screenshots and search art for five games, and Jay's calls on the CPU taking Eager play's early flicks and on turning the rink in a wide window (the plan doc's "Left").
+
 ## Later: drop the BoxHockey 1.0 import (not before May 2027)
 
 PuckTastic 2.0 copies a BoxHockey 1.0 save into its own store on its first launch (`src/importBoxHockey1.ts`; CLAUDE.md, "Pack structure" > "Saved data"). It only matters for a device that hasn't opened a 2.x build yet, so it can go once almost nobody is still on 1.0: **no earlier than six months after 2.0 is on the App Store, and not before May 2027.** Before deleting, check App Store Connect (App Analytics or Sales and Trends, by app version) that 1.x is down to nothing. Anyone still on 1.0 afterwards just starts fresh.

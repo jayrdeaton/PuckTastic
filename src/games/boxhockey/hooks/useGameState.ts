@@ -1,11 +1,12 @@
 import { useGameLoop } from '@tastic/core'
 import { useCallback, useEffect, useRef } from 'react'
 
-import { AIM_VELOCITY_SMOOTHING_ALPHA, CONTROL_SCHEME_SIGN, FACEOFF_GUESS_BONUS_MS, FACEOFF_MARGIN_MAX_MS, FACEOFF_REACTION_MAX_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, TRIPLE_TAP_CLASH_WINDOW_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
+import { AIM_VELOCITY_SMOOTHING_ALPHA, CONTROL_SCHEME_SIGN, FACEOFF_GUESS_BONUS_MS, FACEOFF_MARGIN_MAX_MS, FACEOFF_REACTION_MAX_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_SHOOT_DRAG, TRIPLE_TAP_CLASH_WINDOW_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
 import { AimIndicator, BoardLayout, ControlScheme, FaceoffState, GameState, Player, PuckState, TipoffMode, TripleTapState } from '@/games/boxhockey/types'
 import { centerPuck, faceoffZoneCenter } from '@/games/boxhockey/utils/board'
 import { computeAimVector, stepPhysics } from '@/games/boxhockey/utils/physics'
 import { clampBladeToBoard, isBladeClear, resolveStickContact } from '@/games/boxhockey/utils/stick'
+import { passesFlickShotGate } from '@/shared/flick'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
 
 type Action =
@@ -41,12 +42,9 @@ function smoothVelocity(prevVx: number, prevVy: number, rawVx: number, rawVy: nu
   return { vx: prevVx + AIM_VELOCITY_SMOOTHING_ALPHA * (rawVx - prevVx), vy: prevVy + AIM_VELOCITY_SMOOTHING_ALPHA * (rawVy - prevVy) }
 }
 
-// 'flick' scheme's own gate, factored out so game.tsx's auto-commit timer (see
-// MAX_FLICK_GESTURE_MS in constants/game.ts) can check a synthesized "held too long" release
-// against the exact same rule a real release is judged by, rather than duplicating the comparison.
-export function passesFlickShotGate(dist: number, speed: number): boolean {
-  return dist >= MIN_SHOOT_DRAG && speed >= MIN_FLICK_VELOCITY
-}
+// 'flick' scheme's own gate, shared with Disc Hockey (src/shared/flick.ts): game.tsx's auto-commit
+// timer (see MAX_FLICK_GESTURE_MS) judges a synthesized "held too long" release by the same rule.
+export { passesFlickShotGate }
 
 // The one place a ControlScheme's power model actually branches - see ControlScheme's own doc
 // comment in types/index.ts. 'pull'/'push' are distance-based: dx/dy (the finger's net

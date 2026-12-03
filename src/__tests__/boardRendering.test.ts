@@ -6,7 +6,7 @@ import { join, relative } from 'path'
 // here; these read the source for the rules that kept the boards smooth on that phone.
 
 const SRC = join(__dirname, '..')
-const BOARDS = ['games/boxhockey/components/Board.tsx', 'games/airhockey/components/Board.tsx', 'shared/paddleGame/components/Board.tsx']
+const BOARDS = ['games/boxhockey/components/Board.tsx', 'games/airhockey/components/Board.tsx', 'shared/paddleGame/components/Board.tsx', 'games/dischockey/components/Board.tsx']
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -42,13 +42,31 @@ describe('the boards', () => {
     expect(readFileSync(join(SRC, 'shared/paddleGame/components/Board.tsx'), 'utf8')).not.toMatch(/^\s+phase\??: |function Board\(\{[^}]*\bphase\b/m)
   })
 
+  it("keep the turn passing mid-slide from rendering Disc Hockey's board: who may move comes as a shared value", () => {
+    // Eager play hands the turn over while the pieces still slide; a mover prop would render the board
+    // there and freeze the pieces while Skia records the scene again (2026-12-03).
+    expect(readFileSync(join(SRC, 'games/dischockey/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bmover=\{moverShared\}/)
+    expect(readFileSync(join(SRC, 'games/dischockey/components/Board.tsx'), 'utf8')).toMatch(/mover: SharedValue<number>/)
+  })
+
   it('tell BoardCanvas when they sit in a turned view, where a SurfaceView would draw unturned', () => {
     expect(readFileSync(join(SRC, 'games/airhockey/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bturned=\{rotationDeg !== 0\}/)
     expect(readFileSync(join(SRC, 'shared/paddleGame/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bturned=\{rotation !== 0\}/)
   })
 
+  it('are the only files that load the shared Skia drawings, which the web has only once a board has loaded CanvasKit', () => {
+    // A play screen took the coin flip's timing from the file that draws it, and the web build's Disc
+    // Hockey loadout threw "Cannot read properties of undefined (reading 'XYWHRect')" (2026-12-03).
+    const drawings = /from '@\/shared\/(CoinFlip|rink\/RinkMarkings)'/
+    const importers = sourceFiles(SRC)
+      .filter((file) => drawings.test(readFileSync(file, 'utf8')))
+      .map((file) => relative(SRC, file))
+      .sort()
+    expect(importers).toEqual(['games/airhockey/components/Board.tsx', 'games/boxhockey/components/Board.tsx', 'games/dischockey/components/Board.tsx'])
+  })
+
   it('take the match chrome from shared/matchChrome, memoized', () => {
-    for (const screen of ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx']) {
+    for (const screen of ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx', 'games/dischockey/PlayScreen.tsx']) {
       const source = readFileSync(join(SRC, screen), 'utf8')
       expect(source).toMatch(/import \{ ConfirmDialog, MatchChips, SettingsDialog \} from '@\/shared\/matchChrome'/)
       expect(source).not.toMatch(/onSettings=\{\(\) =>/)

@@ -1,9 +1,9 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { StyleSheet, View } from 'react-native'
 
-// AirHockey-specific illustration for the how-to-play cards (see constants/guideSteps.tsx). The
-// generic ones (SwipeHint, DirectionKeysHint, SeatDiagram, SeatDevicesHint) live in @tastic/hud/guide;
-// this one only makes sense for this game. Plain Views: no Skia, so it costs nothing to mount over the
+// The rink's scoreboard for the how-to-play cards, Air Hockey's and Disc Hockey's (moved out of Air
+// Hockey's GuideArt, 2026-12-03). The generic art (SwipeHint, DirectionKeysHint, SeatDiagram,
+// SeatDevicesHint) lives in @tastic/hud/guide. Plain Views: no Skia, so it costs nothing to mount over the
 // Home screen. Its color comes from the live theme (primary = P1), so it always matches the color
 // player 1 has actually picked.
 

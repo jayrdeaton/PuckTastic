@@ -5,14 +5,15 @@ import { GoalDoorFlash, ScoreWedges, ZoneLine } from '@tastic/sprites/hockey'
 import { CelebrationRings, Disc, GoalPost, ObstacleRect } from '@tastic/sprites/shapes'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { cancelAnimation, Easing, interpolateColor, SharedValue, useDerivedValue, useFrameCallback, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated'
+import { cancelAnimation, Easing, interpolateColor, SharedValue, useDerivedValue, useFrameCallback, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated'
 
-import { COIN_FLIP_BASE_HALF_TURNS, COIN_FLIP_FADE_MS, COIN_FLIP_HOLD_MS, COIN_FLIP_MIN_SCALE_X, COIN_FLIP_SPIN_MS, COIN_FLIP_TRAVEL_MS, COLORS, CONTROL_SCHEME_SIGN, FACEOFF_COUNTDOWN_STEP_MS, FACEOFF_PRESS_RIPPLE_DURATION_MS, GOAL_BOARD_FLASH_DECAY_MS, GOAL_BOARD_FLASH_PEAK_OPACITY, GOAL_CREASE_FLASH_PEAK_OPACITY, GOAL_LINE_STROKE_WIDTH, GOAL_WEDGE_FLASH_FINAL_BLINKS, GOAL_WEDGE_FLASH_FINAL_MS, GOAL_WEDGE_FLASH_SEG_MS, GOAL_WEDGE_FLASH_STEP_MS, GOAL_WEDGE_SWEEP_BUDGET_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, PUCK_BURST_DURATION_MS, PUCK_BURST_MAX_DIST_RATIO, PUCK_BURST_SHARD_COUNT, PUCK_SCORE_FADE_DELAY_MS, PUCK_SCORE_FADE_MS, STRIKE_DURATION_MS, TRIPLE_TAP_SWIPE_FLASH_DURATION_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
+import { COLORS, CONTROL_SCHEME_SIGN, FACEOFF_COUNTDOWN_STEP_MS, FACEOFF_PRESS_RIPPLE_DURATION_MS, GOAL_BOARD_FLASH_DECAY_MS, GOAL_BOARD_FLASH_PEAK_OPACITY, GOAL_CREASE_FLASH_PEAK_OPACITY, GOAL_LINE_STROKE_WIDTH, GOAL_WEDGE_FLASH_FINAL_BLINKS, GOAL_WEDGE_FLASH_FINAL_MS, GOAL_WEDGE_FLASH_SEG_MS, GOAL_WEDGE_FLASH_STEP_MS, GOAL_WEDGE_SWEEP_BUDGET_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, PUCK_BURST_DURATION_MS, PUCK_BURST_MAX_DIST_RATIO, PUCK_BURST_SHARD_COUNT, PUCK_SCORE_FADE_DELAY_MS, PUCK_SCORE_FADE_MS, STRIKE_DURATION_MS, TRIPLE_TAP_SWIPE_FLASH_DURATION_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
 import { AimIndicator, BoardLayout, ControlScheme, FaceoffState, GamePhase, Player, PuckState, ShotPreviewLength, TripleTapState } from '@/games/boxhockey/types'
 import { faceoffZoneCenter, faceoffZoneRadius } from '@/games/boxhockey/utils/board'
 import { computeAimVector, computeTrajectory, TrajectoryPoint } from '@/games/boxhockey/utils/physics'
 import { stickBladeRadius } from '@/games/boxhockey/utils/stick'
 import { BoardCanvas } from '@/shared/BoardCanvas'
+import { CoinFlip } from '@/shared/CoinFlip'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
 
 import { GravityWellMarker } from './GravityWellMarker'
@@ -43,15 +44,6 @@ const CANCEL_ZONE_VELOCITY_FADE_UNITS = 80
 // default, since normal play deliberately draws nothing back there (see rinkPerimeterPath's own
 // comment below).
 const SHOW_RINK_DEBUG_PERIMETER = false
-
-// Coin-flip spin-growth sub-timing (see the coin flip section below) - how long the coin takes to
-// swell up to its peak size, how long it lingers there, and (implicitly, as whatever's left of
-// COIN_FLIP_SPIN_MS + COIN_FLIP_HOLD_MS) how long it takes to settle back down to resting size
-// before the fade begins. Local to this file (unlike COIN_FLIP_SPIN_MS etc.) since game.tsx's own
-// auto-advance timer only cares about the spin's total duration, never this internal curve.
-const COIN_FLIP_GROW_UP_MS = 400
-const COIN_FLIP_GROW_HOLD_MS = 200
-const COIN_FLIP_GROW_DOWN_MS = Math.max(0, COIN_FLIP_SPIN_MS + COIN_FLIP_HOLD_MS - COIN_FLIP_GROW_UP_MS - COIN_FLIP_GROW_HOLD_MS)
 
 interface ChevronPlacement {
   x: number
@@ -519,98 +511,11 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
   const puckBurstShardR = puckRadius * 0.35
 
   // ─── Coin flip (tip-off ceremony, 'coinFlip' mode only) ───────────────────────────────────
-  // Purely cosmetic - by the time phase reaches 'coinFlip', makeInitialState (useGameState.ts) has
-  // already placed `puck` at the winner's own rink faceoff dot and set `currentPlayer` to that
-  // same winner; this is a few seconds of ceremony dramatizing an already-final result, never a
-  // second source of truth for it.
-  //
-  // Waits on coinFlipStarted (a tap - see game.tsx) before playing at all. Until then, a plain
-  // neutral ring breathes at board center - same invite-pulse language 'faceoff' mode's own
-  // ready-check circles already use (see p1ReadyPulse/p2ReadyPulse below), no separate text prompt
-  // needed. That ring is already the coin's own eventual size/position, so the tap below hands off
-  // straight into the sequence with no separate "grow into place" beat first:
-  //   1. Spin (coinFlipSpinPhase) - rapid rotation in half-turn units, squashing to a sliver and
-  //      swapping face color each half-turn (see coinFlipScaleX/coinFlipFaceColor below), landing
-  //      exactly on the winner's face - an integer half-turn is guaranteed by construction (see
-  //      halfTurns below), so the spin always ends flat (no squash) on the correct color. Also
-  //      swells past its resting size and back down again over this same span (coinFlipSpinGrowT -
-  //      see COIN_FLIP_GROW_*_MS above), like a real tossed coin looming largest at the peak of its
-  //      arc before settling back down - layered on TOP of the resting radius (coinFlipRadiusBig),
-  //      never replacing it, and scaled by coinFlipCenteredT same as that resting radius (see
-  //      coinFlipR below) so this extra swell can only ever happen while already centered, same
-  //      no-clipping-at-the-edge guarantee Depart's own position/size coupling relies on. A plain
-  //      white ring (same literal white as ringColor's non-idle puck outline further down) traces
-  //      the coin's edge for the whole ceremony, not just after it lands - drawn in the same
-  //      Group as the fill so it squashes right along with coinFlipScaleX instead of reading as a
-  //      static circle laid over a moving disc.
-  //   2. Hold - a beat with nothing animating, just long enough to register the landed face.
-  //   3. Fade (coinFlipRevealT) - the landed face color bleeds to black, becoming the same
-  //      black-fill/white-ring look the real puck has outside 'idle' (see ringColor and the puck
-  //      render further down); the ring itself was already there throughout, so only the fill
-  //      changes here.
-  //   4. Depart (coinFlipCenteredT 1→0) - shrinks and slides from board center back down to
-  //      puck.x/y at puckRadius, landing pixel-identical to where the real puck will appear the
-  //      instant game.tsx's own COIN_FLIP_TOTAL_MS timer (started on the same tap) flips phase to
-  //      'idle' and this overlay unmounts (see the puck Group's own phase gate below) - so the
-  //      handoff reads as one continuous object, not a swap.
-  const coinFlipInvitePulse = useSharedValue(0.2)
+  // The shared CoinFlip (src/shared/coinFlip.tsx, Disc Hockey's too): by the time phase reaches
+  // 'coinFlip', makeInitialState (useGameState.ts) has already placed `puck` at the winner's faceoff
+  // dot and made them `currentPlayer`; the ceremony dramatizes that result, waiting on the tap
+  // (coinFlipStarted) and landing on the puck's spot as the phase turns 'idle'.
   const coinFlipAwaitingTap = phase === 'coinFlip' && !coinFlipStarted
-  useEffect(() => {
-    if (coinFlipAwaitingTap) {
-      coinFlipInvitePulse.value = 0.2
-      coinFlipInvitePulse.value = withRepeat(withTiming(0.6, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true)
-    } else {
-      cancelAnimation(coinFlipInvitePulse)
-      coinFlipInvitePulse.value = 0.2
-    }
-  }, [coinFlipAwaitingTap]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const coinFlipSpinPhase = useSharedValue(0)
-  const coinFlipRevealT = useSharedValue(0)
-  // Starts (and, between draws, rests) at 1 - "already centered/big", matching the invite ring
-  // above exactly, so the tap that starts the spin has nothing to visually hand off; only Depart
-  // at the very end ever moves this away from 1.
-  const coinFlipCenteredT = useSharedValue(1)
-  // 0 at rest (both before the spin starts and after it settles) - rises to 1 at the swell's peak
-  // and back to 0 partway through the spin, entirely independent of coinFlipCenteredT above (see
-  // coinFlipR below for how the two combine).
-  const coinFlipSpinGrowT = useSharedValue(0)
-
-  useEffect(() => {
-    if (phase !== 'coinFlip' || !coinFlipStarted) return
-    // +1 half-turn when the winner is P2 - cos(t*π) is +1 on an even half-turn (P1's face) and -1
-    // on an odd one (P2's), so this is what actually guarantees the spin lands on the right color.
-    const halfTurns = COIN_FLIP_BASE_HALF_TURNS + (currentPlayer === 1 ? 0 : 1)
-    const revealAt = COIN_FLIP_SPIN_MS + COIN_FLIP_HOLD_MS
-    const departAt = revealAt + COIN_FLIP_FADE_MS
-    coinFlipSpinPhase.value = 0
-    coinFlipRevealT.value = 0
-    coinFlipCenteredT.value = 1
-    coinFlipSpinGrowT.value = 0
-    coinFlipSpinPhase.value = withTiming(halfTurns, { duration: COIN_FLIP_SPIN_MS, easing: Easing.out(Easing.cubic) })
-    coinFlipSpinGrowT.value = withSequence(withTiming(1, { duration: COIN_FLIP_GROW_UP_MS, easing: Easing.out(Easing.cubic) }), withTiming(1, { duration: COIN_FLIP_GROW_HOLD_MS }), withTiming(0, { duration: COIN_FLIP_GROW_DOWN_MS, easing: Easing.inOut(Easing.cubic) }))
-    coinFlipRevealT.value = withDelay(revealAt, withTiming(1, { duration: COIN_FLIP_FADE_MS, easing: Easing.out(Easing.quad) }))
-    coinFlipCenteredT.value = withDelay(departAt, withTiming(0, { duration: COIN_FLIP_TRAVEL_MS, easing: Easing.inOut(Easing.cubic) }))
-  }, [phase, coinFlipStarted]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const coinFlipScaleX = useDerivedValue(() => Math.max(Math.abs(Math.cos(coinFlipSpinPhase.value * Math.PI)), COIN_FLIP_MIN_SCALE_X))
-  // Frozen at the winner's own face color the instant the spin above finishes (coinFlipSpinPhase
-  // stops changing thereafter), so this reads as a fixed start color for the fade below even
-  // though it stays technically wired to the (by-then-static) spin value.
-  const coinFlipFaceColor = useDerivedValue(() => (Math.cos(coinFlipSpinPhase.value * Math.PI) >= 0 ? p1Color : p2Color))
-  const coinFlipFillColor = useDerivedValue(() => interpolateColor(coinFlipRevealT.value, [0, 1], [coinFlipFaceColor.value, '#000000']))
-
-  const coinFlipRadiusBig = puckRadius * 2.4
-  const coinFlipRadiusPeak = puckRadius * 3.4
-  const coinFlipR = useDerivedValue(() => {
-    const resting = puckRadius + (coinFlipRadiusBig - puckRadius) * coinFlipCenteredT.value
-    const swell = (coinFlipRadiusPeak - coinFlipRadiusBig) * coinFlipSpinGrowT.value * coinFlipCenteredT.value
-    return resting + swell
-  })
-  const coinFlipCX = useDerivedValue(() => puck.x + (board.centerX - puck.x) * coinFlipCenteredT.value)
-  const coinFlipCY = useDerivedValue(() => puck.y + (board.centerY - puck.y) * coinFlipCenteredT.value)
-  const coinFlipOrigin = useDerivedValue(() => vec(coinFlipCX.value, coinFlipCY.value))
-  const coinFlipTransform = useDerivedValue(() => [{ scaleX: coinFlipScaleX.value }])
 
   // ─── Aim direction chevrons ────────────────────────────────────────────────
   // Now a power/bank-aware preview (previously deliberately NOT a simulated trajectory, to
@@ -1611,31 +1516,8 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             </>
           )}
 
-          {/* Coin flip invite - the plain neutral pulse inviting the tap, before anything spins.
-            Same coinFlipCX/CY/R the flip disc below uses (both rest at board-center/big whenever
-            coinFlipCenteredT is 1 - see its own comment), so this hands off to the spin with zero
-            visual jump the instant the tap lands. Solid black fill underneath, same as the real
-            puck's own look (see its render further down) - a stroke ring alone would leave the
-            board's own lines/dividers visible straight through its middle instead of reading as a
-            solid disc. Only the ring's opacity breathes; the fill stays fully opaque throughout. */}
-          {coinFlipAwaitingTap && (
-            <Group>
-              <Circle cx={coinFlipCX} cy={coinFlipCY} r={coinFlipR} color='#000000' />
-              <Group opacity={coinFlipInvitePulse}>
-                <Circle cx={coinFlipCX} cy={coinFlipCY} r={coinFlipR} style='stroke' strokeWidth={2} color={wallColor} />
-              </Group>
-            </Group>
-          )}
-
-          {/* Coin flip ceremony - see the comment above. Waits on coinFlipStarted (the tap) before
-            rendering at all. Topmost/last so it always draws over everything else on the board
-            while it plays. */}
-          {phase === 'coinFlip' && coinFlipStarted && (
-            <Group origin={coinFlipOrigin} transform={coinFlipTransform}>
-              <Circle cx={coinFlipCX} cy={coinFlipCY} r={coinFlipR} color={coinFlipFillColor} />
-              <Circle cx={coinFlipCX} cy={coinFlipCY} r={coinFlipR} style='stroke' strokeWidth={2} color='#FFFFFF' />
-            </Group>
-          )}
+          {/* Coin flip - see the comment above. Topmost, so it draws over everything while it plays. */}
+          <CoinFlip awaitingTap={coinFlipAwaitingTap} playing={phase === 'coinFlip' && coinFlipStarted} winner={currentPlayer} center={{ x: board.centerX, y: board.centerY }} landing={puck} puckRadius={puckRadius} p1Color={p1Color} p2Color={p2Color} wallColor={wallColor} />
         </Group>
       </BoardCanvas>
     </View>

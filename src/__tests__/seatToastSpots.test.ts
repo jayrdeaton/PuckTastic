@@ -1,4 +1,4 @@
-import { seatToastSpots } from '@/games/boxhockey/utils/seatToastSpots'
+import { seatToastSpots } from '@/shared/faceToFaceSeatSpots'
 
 // Where each 2 Player seat's unlock toasts go: the half of the screen that's theirs, turned the way they read it. Face to face only on a
 // phone or tablet (natively or in its browser); at a computer side by side, whatever the window's shape (the shell's useAtComputer).

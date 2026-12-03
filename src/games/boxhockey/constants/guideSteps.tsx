@@ -1,8 +1,9 @@
 import type { GuideStep } from '@tastic/hud/guide'
 
-import { GuideCoinArt, GuideFaceoffArt, GuideGoalArt, GuideShotArt, GuideTripleTapArt } from '@/games/boxhockey/components/GuideArt'
+import { GuideFaceoffArt, GuideGoalArt, GuideShotArt, GuideTripleTapArt } from '@/games/boxhockey/components/GuideArt'
 import { CONTROL_SCHEME_SIGN } from '@/games/boxhockey/constants/game'
 import type { ControlScheme, GameMode, Player, TipoffMode } from '@/games/boxhockey/types'
+import { GuideCoinArt } from '@/shared/GuideCoinArt'
 
 // How to shoot, for one scheme (the default is 'flick' for both seats, see
 // redux/settingsSlice.ts). Power model per resolveStrikeVelocity in useGameState.ts: 'flick' is

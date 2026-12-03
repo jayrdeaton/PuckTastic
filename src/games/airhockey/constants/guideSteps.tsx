@@ -1,8 +1,8 @@
 import { type DirectionKeyLabels, DirectionKeysHint, type GuideStep, type SeatDevice, SeatDevicesHint, SeatDiagram, SwipeHint } from '@tastic/hud/guide'
 import type { KeyScheme } from '@tastic/input'
 
-import { GuideScoreArcs } from '@/games/airhockey/components/GuideArt'
 import type { ControlScheme, Player } from '@/games/airhockey/types'
+import { GuideScoreArcs } from '@/shared/GuideScoreArcs'
 
 // How each control scheme reads in a sentence, and on DirectionKeysHint's caps (undefined = draw the
 // arrow keys as arrows). Deliberately not the loadout's own CONTROL_SCHEME_OPTIONS labels ('Arrows',
