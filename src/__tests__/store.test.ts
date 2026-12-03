@@ -64,6 +64,13 @@ describe("the pack store's storage key", () => {
 
     expect(store.getState().opponent).toEqual({ seatTwo: 'cpu' })
   })
+
+  // Jay, 2026-12-03: every game is played at the screen's edges (pack.ts' edgeGuardDefault).
+  it('starts a fresh install with Edge Guard on, and keeps a saved choice', async () => {
+    expect((await launch({})).store.getState().appSettings).toEqual({ deferBottomEdgeGestures: true })
+    const saved = await launch({ 'pucktastic:root': rootBlob({ appSettings: { deferBottomEdgeGestures: false } }) })
+    expect(saved.store.getState().appSettings).toEqual({ deferBottomEdgeGestures: false })
+  })
 })
 
 // BoxHockey 1.0 saved under boxhockey:root, Box Hockey's keys unprefixed and Lock Orientation, Edge
@@ -137,11 +144,12 @@ describe('a BoxHockey 1.0 save', () => {
   })
 
   it('is ignored once there is a pack save', async () => {
-    const { store } = await launch({ 'boxhockey:root': oneZero(), 'pucktastic:root': rootBlob({ opponent: { seatTwo: 'person' } }) })
+    const { store } = await launch({ 'boxhockey:root': oneZero(), 'pucktastic:root': rootBlob({ opponent: { seatTwo: 'person' }, appSettings: { deferBottomEdgeGestures: false } }) })
     const state = store.getState()
 
     expect(state.opponent).toEqual({ seatTwo: 'person' })
     expect(selectGuideVersionSeen(state)).toBe(0)
+    // 1.0's Edge Guard (on) isn't applied over the pack save's.
     expect(state.appSettings).toEqual({ deferBottomEdgeGestures: false })
   })
 

@@ -30,6 +30,10 @@ export const pack: PackDefinition = {
   HeroTitle,
   // Every title in the wordmark's monospace (hero/fonts.ts' titleType); small labels stay in Paper's font.
   titleStyle: titleType,
+  // Edge Guard on in a fresh install (Jay, 2026-12-03): every game is played right at the screen's
+  // edges, and with Rink the pocket behind player 1's goal sits in Android's gesture strip, where one
+  // sideways drag switched apps mid-match. A saved setting stays as it was.
+  edgeGuardDefault: true,
   otaVersion: release.otaVersion
 }
 
