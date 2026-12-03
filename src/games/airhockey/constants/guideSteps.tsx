@@ -30,7 +30,8 @@ interface GuideStepsInput {
 
 function controlsStep(touch: boolean, scheme: ControlScheme): GuideStep {
   const title = 'Move Your Paddle'
-  if (touch) return { title, body: 'Your paddle follows your finger. Swipe fast to hit the puck harder.', art: <SwipeHint direction='up' /> }
+  // A paddle let go of slides on (Jay, 2026-12-03, see useGameState's movePaddle).
+  if (touch) return { title, body: 'Your paddle follows your finger and slides on when you let go. Swipe fast to hit harder.', art: <SwipeHint direction='up' /> }
   // The pointer drives every seat (TouchInputLayer is always on), so the mouse copy can say "your".
   if (scheme === 'mouse') return { title, body: 'Click and drag. Your paddle follows the pointer. Drag fast to hit harder.', art: <SwipeHint pointer='mouse' direction='up' /> }
   // A key scheme is player 1's alone, and in two-player the pickers never let player 2 share it, so
