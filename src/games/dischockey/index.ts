@@ -15,6 +15,7 @@ import { useLoadout } from './useLoadout'
 interface GuideInput {
   scoreToWin: number
   eager: EagerLevel
+  shotClock: number
 }
 
 // Disc Hockey (2026-12-03, docs/three-on-three.md): turn-based hockey, three discs a side, flicked one
@@ -42,11 +43,11 @@ export const discHockey: GameDefinition = {
     markSeen: guideActions.markSeen,
     selectInput: (state): GuideInput => {
       const s = playerSettings.select(state)
-      return { scoreToWin: s.scoreToWin, eager: s.eager }
+      return { scoreToWin: s.scoreToWin, eager: s.eager, shotClock: s.shotClock }
     },
     getSteps: (input, { touch }) => {
-      const { scoreToWin, eager } = input as GuideInput
-      return getGuideSteps({ touch, scoreToWin, eager })
+      const { scoreToWin, eager, shotClock } = input as GuideInput
+      return getGuideSteps({ touch, scoreToWin, eager, shotClock })
     },
     // Over the board, the first time a match starts (the play screen holds it, useGuideCovering).
     atStart: true

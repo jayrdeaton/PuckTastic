@@ -125,6 +125,21 @@ describe('Disc Hockey turns', () => {
     expect(slide(eager).currentPlayer).toBe(1)
   })
 
+  it('the shot clock running out passes the turn, nothing moving, and only while that side is still to move', () => {
+    const state = started(1)
+    const passed = reducer(state, { type: 'SHOT_CLOCK', player: 1 })
+    expect(passed.phase).toBe('aiming')
+    expect(passed.mover).toBe(2)
+    expect(passed.currentPlayer).toBe(2)
+    expect(passed.shotClockPasses).toBe(1)
+    expect(passed.discs).toBe(state.discs)
+    expect(passed.shots).toEqual([0, 0])
+    // Too late: the flick already took the turn, or it's the other side's.
+    const flicked = reducer(state, { type: 'FLICK', player: 1, disc: 1, vx: 3, vy: 0 })
+    expect(reducer(flicked, { type: 'SHOT_CLOCK', player: 1 })).toBe(flicked)
+    expect(reducer(state, { type: 'SHOT_CLOCK', player: 2 })).toBe(state)
+  })
+
   it('patient (the default): nobody may flick until everything stops', () => {
     let state = reducer(started(1), { type: 'FLICK', player: 1, disc: 1, vx: 6, vy: 0 })
     while (state.phase === 'simulating') {

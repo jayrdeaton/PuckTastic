@@ -25,6 +25,9 @@ interface Props {
   scoreToWin: number
   scoreToWinOptions: MenuOption<number>[]
   onScoreToWinChange: (value: number) => void
+  shotClock: number
+  shotClockOptions: MenuOption<number>[]
+  onShotClockChange: (value: number) => void
   onRandomize?: () => void
   onReset?: () => void
   accentColor: string
@@ -33,13 +36,14 @@ interface Props {
   dark: boolean
 }
 
-export const LOADOUT_SHARED_CONTROLS_IDS = ['board', 'friction', 'puckSize', 'discSize', 'eager', 'scoreToWin']
+export const LOADOUT_SHARED_CONTROLS_IDS = ['board', 'friction', 'puckSize', 'discSize', 'eager', 'matchRules']
 
-// Disc Hockey's match options, one dial each (every open menu titled with its name): the board (Rink),
-// how far things glide, the puck's and the discs' size, whether the waiting side may flick before
-// everything stops (Box Hockey's slap shot), and the score to win. Six dials, at Box Hockey's 14
-// apart, fit a 375 pt phone's row.
-export function LoadoutSharedControls({ host: sharedHost, rink, rinkOption, onRinkChange, friction, frictionOptions, onFrictionChange, puckSize, puckSizeOptions, onPuckSizeChange, discSize, discSizeOptions, onDiscSizeChange, eager, eagerOptions, onEagerChange, scoreToWin, scoreToWinOptions, onScoreToWinChange, onRandomize, onReset, accentColor, mutedColor, onAccentColor, dark }: Props) {
+// Disc Hockey's match options (every open menu titled with its name): the board (Rink), how far things
+// glide, the puck's and the discs' size, whether the waiting side may flick before everything stops
+// (Box Hockey's slap shot), and the match rules, the score to win with the shot clock under it (as Box
+// Hockey's Match rules holds its tip-off). Six dials, at Box Hockey's 14 apart, fit a 375 pt phone's
+// row; a seventh would wrap.
+export function LoadoutSharedControls({ host: sharedHost, rink, rinkOption, onRinkChange, friction, frictionOptions, onFrictionChange, puckSize, puckSizeOptions, onPuckSizeChange, discSize, discSizeOptions, onDiscSizeChange, eager, eagerOptions, onEagerChange, scoreToWin, scoreToWinOptions, onScoreToWinChange, shotClock, shotClockOptions, onShotClockChange, onRandomize, onReset, accentColor, mutedColor, onAccentColor, dark }: Props) {
   const ownHost = usePopoverHost()
   const host = sharedHost ?? ownHost
   const ownPopoverOpen = host.openId !== null && LOADOUT_SHARED_CONTROLS_IDS.includes(host.openId)
@@ -61,7 +65,19 @@ export function LoadoutSharedControls({ host: sharedHost, rink, rinkOption, onRi
         {/* Its own icon on the trigger (a disc from above), since its options share the puck's circles. */}
         <SectionedDropdown id='discSize' host={host} icon='circle-double' staticIcon accessibilityLabel='Disc size' sections={[{ kind: 'single', id: 'discSize', options: discSizeOptions, value: discSize, onChange: onDiscSizeChange }]} {...look} />
         <SectionedDropdown id='eager' host={host} icon='lightning-bolt' accessibilityLabel='Eager play' sections={[{ kind: 'single', id: 'eager', options: eagerOptions, value: eager, onChange: onEagerChange }]} {...look} />
-        <SectionedDropdown id='scoreToWin' host={host} icon='flag-checkered' accessibilityLabel='Score to win' sections={[{ kind: 'single', id: 'scoreToWin', options: scoreToWinOptions, value: scoreToWin, onChange: onScoreToWinChange }]} {...look} />
+        {/* autoDismiss off, as Box Hockey's, so picking one doesn't close it before the other's been seen. */}
+        <SectionedDropdown
+          id='matchRules'
+          host={host}
+          icon='flag-checkered'
+          accessibilityLabel='Match rules'
+          autoDismiss={false}
+          sections={[
+            { kind: 'single', id: 'scoreToWin', options: scoreToWinOptions, value: scoreToWin, onChange: onScoreToWinChange },
+            { kind: 'single', id: 'shotClock', title: 'Shot clock', options: shotClockOptions, value: shotClock, onChange: onShotClockChange }
+          ]}
+          {...look}
+        />
       </View>
     </View>
   )

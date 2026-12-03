@@ -42,6 +42,9 @@ export interface Settings {
   puckSize: PuckSizeLevel
   discSize: DiscSizeLevel
   eager: EagerLevel
+  // Seconds a person has to flick once it's their turn, 0 for no shot clock (the default, Jay
+  // 2026-12-03). When it runs out the turn passes to the other side.
+  shotClock: number
   controlScheme: Record<Player, ShotStyle>
 }
 
@@ -84,6 +87,9 @@ export interface GameState {
   pocketDoorHit: GoalSide | null
   // Frames this slide has run, so one that somehow never settles still ends (MAX_SLIDE_FRAMES).
   slideFrames: number
+  // Turns the shot clock has passed, so each turn is a new one to the clock and the CPU even when the
+  // same side gets two in a row.
+  shotClockPasses: number
   // This match, for stats: flicks taken and own goals put in, by side.
   shots: [number, number]
   ownGoals: [number, number]

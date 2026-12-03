@@ -15,6 +15,8 @@ export type Action =
   // A side flicks one of its discs, px per 60 Hz frame (see flickVelocity).
   | { type: 'FLICK'; player: Player; disc: number; vx: number; vy: number }
   | { type: 'COIN_FLIP_DONE' }
+  // The shot clock ran out on `player`'s turn: it passes to the other side.
+  | { type: 'SHOT_CLOCK'; player: Player }
   | { type: 'FORMATION'; board: BoardLayout }
   | { type: 'RESET'; board: BoardLayout; firstPlayer: Player }
   | { type: 'RESCALE'; prevBoard: BoardLayout; board: BoardLayout }
@@ -43,6 +45,7 @@ export function makeInitialState(board: BoardLayout, firstPlayer: Player): GameS
     lastGoalDoorSide: null,
     pocketDoorHit: null,
     slideFrames: 0,
+    shotClockPasses: 0,
     shots: [0, 0],
     ownGoals: [0, 0]
   }
@@ -75,6 +78,14 @@ export function makeReducer(scoreToWin: number) {
       case 'COIN_FLIP_DONE':
         if (state.phase !== 'coinFlip') return state
         return { ...state, phase: 'aiming', mover: state.currentPlayer }
+
+      // The shot clock ran out before the side to move flicked: the turn passes, nothing moved. Only
+      // while that side is still the one to move (a flick that just beat the buzzer already took it).
+      case 'SHOT_CLOCK': {
+        if (state.phase !== 'aiming' || state.mover !== action.player) return state
+        const next = otherPlayer(action.player)
+        return { ...state, currentPlayer: next, mover: next, shotClockPasses: state.shotClockPasses + 1 }
+      }
 
       // A flick from the side that may move now: while aiming, it sets the disc going; mid-slide (the
       // Eager setting) it adds onto the disc's motion. Either way the slide runs on from here with
@@ -239,7 +250,8 @@ export function useGameState(board: BoardLayout, rules: GameRules, paused: boole
 
   const flick = useCallback((player: Player, disc: number, vx: number, vy: number) => dispatch({ type: 'FLICK', player, disc, vx, vy }), [dispatch])
   const coinFlipDone = useCallback(() => dispatch({ type: 'COIN_FLIP_DONE' }), [dispatch])
+  const shotClockOut = useCallback((player: Player) => dispatch({ type: 'SHOT_CLOCK', player }), [dispatch])
   const resetGame = useCallback((currentBoard: BoardLayout) => dispatch({ type: 'RESET', board: currentBoard, firstPlayer: randomPlayer() }), [dispatch])
 
-  return { state, live, onStep, drawn, flick, coinFlipDone, resetGame }
+  return { state, live, onStep, drawn, flick, coinFlipDone, shotClockOut, resetGame }
 }

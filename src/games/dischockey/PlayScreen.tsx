@@ -20,6 +20,7 @@ import { DISC_FRICTION_LEVELS, EAGER_SPEED_THRESHOLDS, FRICTION_LEVELS, MAX_DISC
 import { useAIOpponent } from '@/games/dischockey/hooks/useAIOpponent'
 import { GameRules, useGameState } from '@/games/dischockey/hooks/useGameState'
 import { useGameStats } from '@/games/dischockey/hooks/useGameStats'
+import { useShotClock } from '@/games/dischockey/hooks/useShotClock'
 import { DEFAULT_SETTINGS } from '@/games/dischockey/redux/settingsSlice'
 import { GameMode, Player } from '@/games/dischockey/types'
 import { computeBoardLayout, computeLocalContainerSize, discOwner } from '@/games/dischockey/utils/board'
@@ -68,7 +69,7 @@ export default function GameScreen() {
   useKeepAwake('game')
   const paused = settingsOpen || confirmVisible || backgroundPaused || guideCovering
 
-  const { state, live, onStep, drawn, flick, coinFlipDone, resetGame } = useGameState(board, rules, paused)
+  const { state, live, onStep, drawn, flick, coinFlipDone, shotClockOut, resetGame } = useGameState(board, rules, paused)
   const { phase, scores, currentPlayer, mover, lastScoredGoal, lastGoalOwn, bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide } = state
   const hasProgress = matchHasProgress(phase, scores)
   useEffect(() => {
@@ -114,6 +115,20 @@ export default function GameScreen() {
   )
 
   useAIOpponent({ state, live, onStep, board, aiPlayer, difficulty: aiDifficulty, rules, paused, flick })
+
+  // ─── The shot clock ────────────────────────────────────────────────────────
+  // Off by default (the loadout's Match rules). It runs on a person's turn only (the CPU flicks well
+  // within any clock, and a slow phone's planning shouldn't cost it turns), from the moment everything
+  // has stopped, and passes the turn when it runs out. A finger still aiming then lets go to nothing.
+  const clockTurn = phase === 'aiming' && mover !== null && humanPlayers.includes(mover) ? `${mover}:${scores[0]}-${scores[1]}:${state.shots[0]}-${state.shots[1]}:${state.shotClockPasses}` : null
+  const shotClockExpired = useCallback(() => {
+    const now = live()
+    if (now.phase !== 'aiming' || now.mover === null) return
+    aim.set([0, 0, 0, 0, 0, 0])
+    shotClockOut(now.mover)
+    vibrationRef.current.notification()
+  }, [live, aim, shotClockOut])
+  const shotClock = useShotClock(clockTurn, roundSettings.shotClock, paused, shotClockExpired)
 
   // ─── The coin flip ─────────────────────────────────────────────────────────
   // Before the first goal: a tap anywhere flips it (Box Hockey's ceremony, shared), and its winner
@@ -206,8 +221,8 @@ export default function GameScreen() {
     ),
     [scores, playerColor, fgMuted]
   )
-  const openSettings = useCallback(() => setSettingsOpen(true), [])
-  const closeSettings = useCallback(() => setSettingsOpen(false), [])
+  const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
+  const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   const playAgain = useCallback(() => {
     setMatchIndex((index) => index + 1)
     resetGame(board)
@@ -223,7 +238,7 @@ export default function GameScreen() {
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       <View style={[styles.local, { width: localSize.width, height: localSize.height }]}>
-        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} firstPlayer={currentPlayer} showWalls={desktopBoard} />
+        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} firstPlayer={currentPlayer} showWalls={desktopBoard} />
         <TouchInputLayer humanSeats={humanPlayers} enabled={!paused && phase !== 'coinFlip'} width={localSize.width} height={localSize.height} drawn={drawn} mover={moverShared} aim={aim} onFlick={onFlick} />
         {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' style={StyleSheet.absoluteFill} onPress={startCoinFlip} />}
       </View>

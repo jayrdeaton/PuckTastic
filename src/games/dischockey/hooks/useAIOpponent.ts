@@ -34,7 +34,7 @@ export function useAIOpponent({ state, live, board, aiPlayer, difficulty, rules,
   const myTurn = aiPlayer !== null && state.phase === 'aiming' && state.mover === aiPlayer && !paused
   // A new turn is a new object for these (FLICK, a slide ending, formation), so the effect below starts
   // over for each one.
-  const turnKey = myTurn ? `${state.scores[0]}-${state.scores[1]}-${state.shots[0]}-${state.shots[1]}` : null
+  const turnKey = myTurn ? `${state.scores[0]}-${state.scores[1]}-${state.shots[0]}-${state.shots[1]}-${state.shotClockPasses}` : null
 
   useEffect(() => {
     if (turnKey === null || aiPlayer === null) return

@@ -4,7 +4,7 @@ import { applyMatchOutcome } from '@/games/dischockey/utils/statsEngine'
 import { DEFAULT_STATS, isValidStats } from '@/games/dischockey/utils/statsValidation'
 import { GuideScoreArcs } from '@/shared/GuideScoreArcs'
 
-const COMBOS = [true, false].flatMap((touch) => [3, 5, 7, 10].flatMap((scoreToWin) => (['low', 'medium', 'high'] as EagerLevel[]).map((eager) => ({ touch, scoreToWin, eager }))))
+const COMBOS = [true, false].flatMap((touch) => [3, 5, 7, 10].flatMap((scoreToWin) => (['low', 'medium', 'high'] as EagerLevel[]).flatMap((eager) => [0, 5, 10, 20].map((shotClock) => ({ touch, scoreToWin, eager, shotClock })))))
 
 describe("Disc Hockey's How to Play", () => {
   it.each(COMBOS)('keeps the copy rules (%o)', (input) => {
@@ -24,13 +24,19 @@ describe("Disc Hockey's How to Play", () => {
   })
 
   it('names the score to win and draws its arcs, tells own goals count, and says when the other side may go', () => {
-    const steps = getGuideSteps({ touch: true, scoreToWin: 7, eager: 'low' })
+    const steps = getGuideSteps({ touch: true, scoreToWin: 7, eager: 'low', shotClock: 0 })
     expect(steps[2].title).toBe('First to 7 Goals Wins')
     expect(steps[2].art).toMatchObject({ type: GuideScoreArcs, props: { count: 7 } })
     expect(steps[2].body).toContain('your own net counts for the other side')
     expect(steps[1].body).toContain('Once everything stops')
-    expect(getGuideSteps({ touch: true, scoreToWin: 7, eager: 'high' })[1].body).toContain('may go')
+    expect(getGuideSteps({ touch: true, scoreToWin: 7, eager: 'high', shotClock: 0 })[1].body).toContain('may go')
+    expect(steps[1].body).not.toMatch(/seconds/)
   })
+})
+
+it('names the shot clock on the turns card when there is one', () => {
+  expect(getGuideSteps({ touch: true, scoreToWin: 5, eager: 'low', shotClock: 10 })[1].body).toBe('Flick within 10 seconds or your turn passes. Once everything stops, the other side goes.')
+  expect(getGuideSteps({ touch: false, scoreToWin: 5, eager: 'high', shotClock: 5 })[1].body).toBe('Flick within 5 seconds or your turn passes. Once it slows, the other side may go.')
 })
 
 describe("Disc Hockey's stats", () => {

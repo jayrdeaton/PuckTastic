@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS: Settings = {
   discSize: 'medium',
   // A full stop before the next flick, as Box Hockey's default.
   eager: 'low',
+  // No shot clock: a turn waits as long as it takes (Jay, 2026-12-03).
+  shotClock: 0,
   controlScheme: { 1: 'flick', 2: 'flick' }
 }
 

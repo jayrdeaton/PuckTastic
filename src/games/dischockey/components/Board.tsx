@@ -1,7 +1,7 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { Circle, Group, Line, vec } from '@shopify/react-native-skia'
+import { Circle, Group, Line, Path, Skia, vec } from '@shopify/react-native-skia'
 import { CelebrationRings, Disc } from '@tastic/sprites/shapes'
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { cancelAnimation, Easing, SharedValue, useAnimatedReaction, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 
@@ -24,6 +24,9 @@ export interface BoardProps {
   // Who may flick now (0 for nobody), for the turn cue: a shared value, so the turn passing
   // mid-slide (the Eager setting) doesn't render the board.
   mover: SharedValue<number>
+  // How much of the shot clock is left (1 to 0, 0 when none runs): a ring drains around the moving
+  // side's discs.
+  shotClock: SharedValue<number>
   scores: [number, number]
   scoreToWin: number
   lastScoredGoal: GoalSide | null
@@ -42,7 +45,7 @@ export default memo(Board)
 
 const DISC_INDEXES = [0, 1, 2, 3, 4, 5]
 
-function Board({ board, drawn, aim, mover, scores, scoreToWin, lastScoredGoal, goalDoorHitCount, lastGoalDoorSide, coinFlipAwaiting, coinFlipPlaying, firstPlayer, showWalls }: BoardProps) {
+function Board({ board, drawn, aim, mover, shotClock, scores, scoreToWin, lastScoredGoal, goalDoorHitCount, lastGoalDoorSide, coinFlipAwaiting, coinFlipPlaying, firstPlayer, showWalls }: BoardProps) {
   const { x, y, width, height, puckRadius, discRadius } = board
   const { colors: themeColors, dark } = useAutoPaperTheme()
   const wallColor = dark ? '#FFFFFF' : '#000000'
@@ -68,6 +71,18 @@ function Board({ board, drawn, aim, mover, scores, scoreToWin, lastScoredGoal, g
   )
   const p1CueOpacity = useDerivedValue(() => (mover.value === 1 ? 0.35 + pulse.value * 0.55 : 0))
   const p2CueOpacity = useDerivedValue(() => (mover.value === 2 ? 0.35 + pulse.value * 0.55 : 0))
+
+  // The shot clock: a ring outside the turn cue, from the top clockwise, draining as time runs out.
+  const clockRadius = discRadius + 10
+  const clockRing = useMemo(
+    () =>
+      Skia.PathBuilder.Make()
+        .addArc({ x: -clockRadius, y: -clockRadius, width: clockRadius * 2, height: clockRadius * 2 }, -90, 359.9)
+        .detach(),
+    [clockRadius]
+  )
+  const p1ClockOpacity = useDerivedValue(() => (mover.value === 1 && shotClock.value > 0 ? 0.9 : 0))
+  const p2ClockOpacity = useDerivedValue(() => (mover.value === 2 && shotClock.value > 0 ? 0.9 : 0))
 
   const puckTransform = useDrawnPoint(drawn, 0)
   const discTransforms = [useDrawnPoint(drawn, 1), useDrawnPoint(drawn, 2), useDrawnPoint(drawn, 3), useDrawnPoint(drawn, 4), useDrawnPoint(drawn, 5), useDrawnPoint(drawn, 6)]
@@ -112,6 +127,9 @@ function Board({ board, drawn, aim, mover, scores, scoreToWin, lastScoredGoal, g
             <Group key={index} transform={discTransforms[index]}>
               <Group opacity={owner === 1 ? p1CueOpacity : p2CueOpacity}>
                 <Circle cx={0} cy={0} r={discRadius + 5} style='stroke' strokeWidth={3} color={seatColor[owner]} />
+              </Group>
+              <Group opacity={owner === 1 ? p1ClockOpacity : p2ClockOpacity}>
+                <Path path={clockRing} style='stroke' strokeWidth={3} strokeCap='round' start={0} end={shotClock} color={wallColor} />
               </Group>
               <Circle cx={0} cy={0} r={discRadius} color={seatColor[owner]} />
               <Circle cx={0} cy={0} r={discRadius * 0.38} style='stroke' strokeWidth={2.5} color='#FFFFFF' />

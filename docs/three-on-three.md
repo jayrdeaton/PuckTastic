@@ -36,7 +36,10 @@ Hockey's mallets slide, get knocked and come back") and Box Hockey's turns, flic
 - **Coin flip only** for the tip-off: Box Hockey's ceremony, with no tip-off dial in the loadout.
 - **Sizes:** every disc the size of Air Hockey's medium mallet (about 1.3 times the medium puck's
   radius), the goalie the same, with puck size and disc size dials as Air Hockey's.
-- **No shot clock:** a turn waits as long as it takes, as Box Hockey's do.
+- **The shot clock is a setting, off by default** (Jay, the same day: "just make shot clock a setting").
+  The loadout's Match rules dial holds it under the score to win: Off, 20, 10 or 5 seconds. It runs on
+  a person's turn once everything has stopped, pauses under a dialog, and passes the turn when it runs
+  out.
 
 ## Building it
 
