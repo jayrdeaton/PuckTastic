@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { GOAL_SERVE_PAUSE_MS, MAX_PADDLE_SPEED, PADDLE_RECALL_SPEED, PADDLE_VELOCITY_SMOOTHING_FRAMES } from '@/games/airhockey/constants/game'
 import { BoardLayout, GameState, GoalSide, PaddleState, Player, PuckState } from '@/games/airhockey/types'
 import { centerPaddle, centerPuck, clampToOwnHalf, faceoffZoneCenter } from '@/games/airhockey/utils/board'
-import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
+import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, confinePaddle, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
 
 // Where each player's mallet is headed: held to x, y (a finger, keys or the CPU), or let go of there
@@ -64,8 +64,9 @@ function makeInitialState(board: BoardLayout): GameState {
   }
 }
 
-// The pocket the puck sits fully inside (entirely past that goal line), or null. No paddle can
-// ever reach it there: clampToOwnHalf stops every paddle at the line.
+// The pocket the puck sits fully inside (entirely past that goal line), or null. The CPU's mallet
+// never goes back there, and a player's only around the net (confinePaddle), so one that stops there
+// is re-served (see TICK).
 function pocketSide(puck: PuckState, board: BoardLayout): GoalSide | null {
   if (puck.y + board.puckRadius < board.y) return 'top'
   if (puck.y - board.puckRadius > board.y + board.height) return 'bottom'
@@ -90,18 +91,23 @@ function commitPaddle(prev: PaddleState, target: { x: number; y: number }, dt: n
 // follows exactly (commitPaddle). A finger put down away from it, or let go of before it got there:
 // it races there at PADDLE_RECALL_SPEED, not a teleport, held all the way (the puck can't move it, and
 // it can hit the puck on the way); arriving, it's held, or if the finger has lifted meanwhile it slides
-// off with the finger's release velocity (a tap stops it there).
+// off with the finger's release velocity (a tap stops it there). Every move is kept where a mallet can
+// be (confinePaddle): a finger behind the goal draws the mallet only as far as the net, and one let go
+// of there lets the mallet go where the net stopped it.
 function movePaddle(prev: PaddleState, target: PaddleTarget | null, board: BoardLayout, player: Player, dt: number): PaddleState {
   const grip = prev.grip ?? 'held'
   if (target === null || (target.release && grip === 'free')) return stepFreePaddle(prev, board, player, dt)
-  if (grip === 'held' && !target.release) return commitPaddle(prev, target, dt)
   const dx = target.x - prev.x
   const dy = target.y - prev.y
   const distance = Math.hypot(dx, dy)
   const reach = PADDLE_RECALL_SPEED * dt
-  if (distance > reach) return { ...commitPaddle(prev, { x: prev.x + (dx / distance) * reach, y: prev.y + (dy / distance) * reach }, dt), grip: 'reaching' }
-  if (target.release) return { x: target.x, y: target.y, vx: target.release.vx, vy: target.release.vy, grip: 'free' }
-  return commitPaddle(prev, target, dt)
+  const caughtUp = grip === 'held' && !target.release
+  const arrives = caughtUp || distance <= reach
+  const wanted = arrives ? target : { x: prev.x + (dx / distance) * reach, y: prev.y + (dy / distance) * reach }
+  const kept = confinePaddle(prev, wanted, board, player)
+  if (target.release && (arrives || kept.normals.length > 0)) return { x: kept.x, y: kept.y, vx: target.release.vx, vy: target.release.vy, grip: 'free' }
+  const moved = commitPaddle(prev, kept, dt)
+  return arrives ? moved : { ...moved, grip: 'reaching' }
 }
 
 export function makeReducer(scoreToWin: number, friction: number) {
@@ -257,7 +263,7 @@ export function useGameState(board: BoardLayout, scoreToWin: number, friction: n
   const paddleTargetsRef = useRef<PaddleTargets>({ 1: null, 2: null })
 
   const setPaddleTarget = useCallback((player: Player, x: number, y: number) => {
-    const clamped = clampToOwnHalf(x, y, boardRef.current, player, boardRef.current.paddleRadius)
+    const clamped = clampToOwnHalf(x, y, boardRef.current, player, boardRef.current.paddleRadius, true)
     paddleTargetsRef.current = { ...paddleTargetsRef.current, [player]: clamped }
   }, [])
 

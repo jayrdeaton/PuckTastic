@@ -296,6 +296,19 @@ describe('a mallet let go of', () => {
     expect(held.puck.vy).toBeLessThan(loose.puck.vy)
   })
 
+  it('drawn toward a finger behind its goal, stops at the net, and let go there, slides from where it stopped', () => {
+    let state = liveState()
+    const lineY = board.y + board.height
+    const front = { x: board.centerX, y: lineY - board.paddleRadius - 4 }
+    state = { ...state, paddles: { ...state.paddles, 1: { ...front, vx: 0, vy: 0, grip: 'held' } } }
+    const behindNet = { x: board.centerX, y: lineY + board.behindGoalDepth - board.paddleRadius }
+    state = tick(state, { 1: behindNet, 2: null })
+    expect(state.paddles[1].y).toBeCloseTo(lineY - board.paddleRadius, 5)
+    state = tick(state, { 1: { ...behindNet, release: { vx: 3, vy: 0 } }, 2: null })
+    expect(state.paddles[1]).toMatchObject({ x: board.centerX, grip: 'free', vx: 3 })
+    expect(state.paddles[1].y).toBeCloseTo(lineY - board.paddleRadius, 5)
+  })
+
   // Jay, 2026-12-03: leave the mallets where they are after a goal, not back to center.
   it('stays where it was for the next serve, and slides on if it was sliding', () => {
     let state = liveState()

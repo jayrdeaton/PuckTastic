@@ -106,8 +106,12 @@ export default function TouchInputLayer({ humanPlayers, enabled, containerHeight
         .minDistance(0)
         .hitSlop({})
         .enabled(enabled)
-        .onBegin(() => {
+        // The finger's spot from the moment it touches down, not only once it starts to drag (on
+        // Android onStart waits for it to move): a finger put down and held still has the paddle come
+        // to it (Jay, 2026-12-03).
+        .onBegin((e) => {
           scheduleOnRN(callWorkletCallback, touchingKey, player, true)
+          scheduleOnRN(callWorkletCallback, touchKey, player, e.absoluteX, e.absoluteY)
         })
         .onStart((e) => {
           scheduleOnRN(callWorkletCallback, touchKey, player, e.absoluteX, e.absoluteY)

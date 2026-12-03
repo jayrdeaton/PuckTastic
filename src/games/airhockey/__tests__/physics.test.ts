@@ -1,6 +1,7 @@
 import { MAX_PADDLE_SPEED, PADDLE_COLLISION_RESTITUTION, PADDLE_MASS_RATIO } from '@/games/airhockey/constants/game'
 import { BoardLayout, PaddleState } from '@/games/airhockey/types'
-import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
+import { computeBoardLayout } from '@/games/airhockey/utils/board'
+import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, confinePaddle, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
 
 // A standard test board with no goalposts/obstacles - isolates wall/goal-line behavior from
 // goalpost deflection, same discipline BoxHockey's own physics.test.ts fixture uses.
@@ -354,5 +355,60 @@ describe('a loose mallet', () => {
     expect(paddle.vx).toBeLessThan(0)
     for (let i = 0; i < 400; i++) paddle = stepFreePaddle(paddle, board, 1, 1)
     expect(paddle).toMatchObject({ vx: 0, vy: 0 })
+  })
+})
+
+// Jay, 2026-12-03: "the pucks [mallets] should also be able to go behind the goal line... I do agree
+// they shouldn't be able to pass the center line". With Rink, a player's mallet reaches back into the
+// pocket behind its goal line, around the goal, never through its mouth.
+describe('where a mallet can be', () => {
+  const insets = { top: 0, bottom: 0, left: 0, right: 0 }
+  const rink = computeBoardLayout(400, 900, insets, 'vertical', 'large', 'small', true)
+  const lineY = rink.y + rink.height
+  const r = rink.paddleRadius
+  const left = rink.x + rink.goalStart
+  const deep = lineY + rink.behindGoalDepth - r
+
+  it('fits behind the goal door on this board (a large puck, a small mallet)', () => {
+    expect(rink.behindGoalDepth).toBeGreaterThanOrEqual(2 * r)
+  })
+
+  it('goes behind its goal line beside the goal, and never past the center line', () => {
+    const beside = { x: rink.x + r + 5, y: lineY + rink.behindGoalDepth / 2 }
+    expect(confinePaddle({ x: beside.x, y: lineY - 2 * r }, beside, rink, 1)).toMatchObject({ ...beside, normals: [] })
+    expect(confinePaddle({ x: rink.centerX, y: rink.centerY + 3 * r }, { x: rink.centerX, y: rink.centerY - 40 }, rink, 1).y).toBe(rink.centerY + r)
+  })
+
+  it('can’t pass through the goal mouth from in front or from behind', () => {
+    expect(confinePaddle({ x: rink.centerX, y: lineY - r - 5 }, { x: rink.centerX, y: deep }, rink, 1).y).toBeCloseTo(lineY - r, 5)
+    expect(confinePaddle({ x: rink.centerX, y: deep }, { x: rink.centerX, y: lineY - 3 * r }, rink, 1).y).toBeCloseTo(lineY + r, 5)
+  })
+
+  it('passes behind the goal door from the side, where it fits', () => {
+    expect(confinePaddle({ x: left - r - 5, y: deep }, { x: rink.centerX, y: deep }, rink, 1)).toMatchObject({ x: rink.centerX, y: deep, normals: [] })
+  })
+
+  it('keeps to the pocket’s sides where it can’t fit behind the door (a big mallet, a small puck)', () => {
+    const shallow = computeBoardLayout(400, 900, insets, 'vertical', 'small', 'large', true)
+    const sr = shallow.paddleRadius
+    expect(shallow.behindGoalDepth).toBeLessThan(2 * sr)
+    const sLine = shallow.y + shallow.height
+    const sLeft = shallow.x + shallow.goalStart
+    const y = sLine + shallow.behindGoalDepth - sr
+    expect(confinePaddle({ x: sLeft - sr - 5, y }, { x: shallow.centerX, y }, shallow, 1).x).toBeCloseTo(sLeft - sr, 5)
+    expect(confinePaddle({ x: shallow.centerX, y: sLine - sr - 5 }, { x: shallow.centerX, y }, shallow, 1).y).toBeCloseTo(sLine - sr, 5)
+  })
+
+  it('stays inside the rink’s rounded corners', () => {
+    const kept = confinePaddle({ x: rink.x + 3 * r, y: lineY }, { x: rink.x, y: lineY + rink.behindGoalDepth }, rink, 1)
+    const arcX = rink.x + rink.cornerRadius
+    const arcY = lineY + rink.behindGoalDepth - rink.cornerRadius
+    expect(Math.hypot(kept.x - arcX, kept.y - arcY)).toBeLessThanOrEqual(rink.cornerRadius - r + 0.01)
+  })
+
+  it('stops at the goal line without Rink, as before', () => {
+    const plain = computeBoardLayout(400, 900, insets, 'vertical', 'large', 'small', false)
+    const kept = confinePaddle({ x: plain.x + 40, y: plain.centerY + 100 }, { x: plain.x + 40, y: plain.y + plain.height + 50 }, plain, 1)
+    expect(kept.y).toBe(plain.y + plain.height - plain.paddleRadius)
   })
 })

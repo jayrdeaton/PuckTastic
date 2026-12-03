@@ -204,20 +204,25 @@ export function faceoffZoneRadius(board: BoardLayout): number {
 // own edge stops exactly at the centerline rather than overlapping it). Shared by
 // TouchInputLayer's setPaddleTarget (a human's live drag) and aiOpponent's target selection - the
 // same clamp rule applies to both input sources, so it lives here once.
-export function clampToOwnHalf(x: number, y: number, board: BoardLayout, player: Player, radius: number): { x: number; y: number } {
-  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, radius)
+// behindGoal: whether the half reaches back into the pocket behind the goal line (Rink only), as a
+// player's mallet does since 2026-12-03 (Jay: "the pucks should also be able to go behind the goal
+// line"); the CPU's stays in front of it, where it can't wedge itself behind its own goal.
+export function clampToOwnHalf(x: number, y: number, board: BoardLayout, player: Player, radius: number, behindGoal = false): { x: number; y: number } {
+  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, radius, behindGoal)
   return { x: Math.min(maxX, Math.max(minX, x)), y: Math.min(maxY, Math.max(minY, y)) }
 }
 
 // Where the center of a circle of `radius` can be in `player`'s own half: inside the rink's walls and
-// short of the center line. A held mallet's target is clamped to it, and a loose mallet bounces off
-// its edges (see stepFreePaddle).
-export function ownHalfBounds(board: BoardLayout, player: Player, radius: number): { minX: number; maxX: number; minY: number; maxY: number } {
+// short of the center line, and with `behindGoal` back to the pocket's back wall behind the goal line
+// (board.behindGoalDepth, 0 without Rink). A held mallet's target is clamped to it, and every mallet
+// is kept in it (see confinePaddle in physics.ts).
+export function ownHalfBounds(board: BoardLayout, player: Player, radius: number, behindGoal = false): { minX: number; maxX: number; minY: number; maxY: number } {
   const bottom = playerGoalSide(player) === 'bottom'
+  const pocket = behindGoal ? board.behindGoalDepth : 0
   return {
     minX: board.x + radius,
     maxX: board.x + board.width - radius,
-    minY: bottom ? board.centerY + radius : board.y + radius,
-    maxY: bottom ? board.y + board.height - radius : board.centerY - radius
+    minY: bottom ? board.centerY + radius : board.y - pocket + radius,
+    maxY: bottom ? board.y + board.height + pocket - radius : board.centerY - radius
   }
 }

@@ -2,7 +2,7 @@ import { applyFriction, boardCornerQuadrant, circleVsCircle, circleVsRect, circl
 
 import { FRICTION_LEVELS, MAX_PADDLE_SPEED, PADDLE_COLLISION_RESTITUTION, PADDLE_FRICTION, PADDLE_MASS_RATIO, PADDLE_WALL_RESTITUTION, STOP_THRESHOLD, WALL_RESTITUTION } from '@/games/airhockey/constants/game'
 import { BoardLayout, PaddleState, Player, PuckState } from '@/games/airhockey/types'
-import { ownHalfBounds } from '@/games/airhockey/utils/board'
+import { ownHalfBounds, playerGoalSide } from '@/games/airhockey/utils/board'
 
 export interface PhysicsResult extends PuckState {
   scored: 1 | 2 | null
@@ -40,9 +40,9 @@ function stepPhysicsOnce(puck: PuckState, board: BoardLayout, dt: number, fricti
   // distinct reason: it can end up back there WITHOUT scoring by wrapping around a rounded outer
   // corner instead of crossing through the goal mouth (see boardCornerQuadrant below) - off to the
   // side of centerInGoalX entirely, where neither the score check nor the one-way door ever apply.
-  // No paddle can ever follow it back there (clampToOwnHalf never lets one past board.y/board.y+
-  // board.height), so friction decaying it to a stop would strand it, with nothing left to ever
-  // move it again. Staying frictionless instead keeps it moving until it rides the corner's curve
+  // Until 2026-12-03 no mallet could follow it back there; a player's can now (confinePaddle), but
+  // the CPU's never does, and one directly behind a goal too shallow for the mallet stays out of
+  // reach, so friction decaying it to a stop could still strand it. Staying frictionless instead keeps it moving until it rides the corner's curve
   // back out the way it came in. Bounces back there still cost WALL_RESTITUTION, though, so one
   // that does come to rest behind the line is re-served by useGameState's TICK. This never lets an
   // actual score linger, since a legitimately scoring puck is already frozen by useGameState's own
@@ -335,10 +335,90 @@ export function applyPaddleCollision(puck: PuckState, prevPaddle: PaddleState, p
   return { x, y, vx: reflected.x + paddle.vx, vy: reflected.y + paddle.vy }
 }
 
+// Where a mallet that moved from `prev` to `next` can be (Jay, 2026-12-03: mallets can go behind the
+// goal line, but never past the center line). In its own half, which with Rink reaches back into the
+// pocket behind its goal line (ownHalfBounds with behindGoal), inside the rink's rounded corners, and
+// off its goal mouth, which it can't pass through from either side: it gets behind the goal by going
+// around the posts, as a player skates around the net. Where the pocket is too shallow for the mallet
+// to fit behind the mouth (a big mallet, or a small puck: behindGoalDepth is sized off the puck), the
+// space between the posts back to the pocket's wall is the goal's too, so it's held to the pocket's
+// sides there. Returns where the mallet ends up and the inward normal of everything it was pushed off,
+// for a sliding mallet to bounce on (stepFreePaddle). Without Rink it's the old rectangle, short of the
+// goal line.
+export function confinePaddle(prev: { x: number; y: number }, next: { x: number; y: number }, board: BoardLayout, player: Player): { x: number; y: number; normals: { x: number; y: number }[] } {
+  const r = board.paddleRadius
+  const normals: { x: number; y: number }[] = []
+  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, r, true)
+  let x = next.x
+  let y = next.y
+  if (x < minX || x > maxX) {
+    normals.push({ x: x < minX ? 1 : -1, y: 0 })
+    x = Math.min(maxX, Math.max(minX, x))
+  }
+  if (y < minY || y > maxY) {
+    normals.push({ x: 0, y: y < minY ? 1 : -1 })
+    y = Math.min(maxY, Math.max(minY, y))
+  }
+
+  if (board.cornerRadius > 0) {
+    const corner = boardCornerQuadrant(x, y, board)
+    if (corner) {
+      const col = circleVsRoundedCorner(x, y, r, corner.arcCenterX, corner.arcCenterY, board.cornerRadius)
+      if (col.hit) {
+        x = col.x
+        y = col.y
+        normals.push({ x: -col.nx, y: -col.ny })
+      }
+    }
+  }
+
+  // The goal mouth, a segment along the goal line between the posts. `back` points behind the line.
+  const bottom = playerGoalSide(player) === 'bottom'
+  const lineY = bottom ? board.y + board.height : board.y
+  const back = bottom ? 1 : -1
+  const left = board.x + board.goalStart
+  const right = board.x + board.goalEnd
+  const behind = (py: number) => (py - lineY) * back
+  const fromBehind = behind(prev.y) > 0
+  const side = fromBehind ? back : -back
+  if (board.behindGoalDepth >= 2 * r) {
+    if (behind(y) > 0 !== fromBehind && x >= left && x <= right) {
+      // Through the mouth this step: back on the side it came from.
+      y = lineY + side * r
+      normals.push({ x: 0, y: side })
+    } else {
+      const closestX = Math.min(right, Math.max(left, x))
+      const dx = x - closestX
+      const dy = y - lineY
+      const distance = Math.hypot(dx, dy)
+      if (distance < r) {
+        const nx = distance > 0.001 ? dx / distance : 0
+        const ny = distance > 0.001 ? dy / distance : side
+        x = closestX + nx * r
+        y = lineY + ny * r
+        normals.push({ x: nx, y: ny })
+      }
+    }
+  } else if (behind(y) > -r && x > left - r && x < right + r) {
+    if (!fromBehind) {
+      y = lineY - back * r
+      normals.push({ x: 0, y: -back })
+    } else if (prev.x < (left + right) / 2) {
+      x = left - r
+      normals.push({ x: -1, y: 0 })
+    } else {
+      x = right + r
+      normals.push({ x: 1, y: 0 })
+    }
+  }
+  return { x, y, normals }
+}
+
 // A mallet let go of, sliding on its own for `dt` frames (Jay, 2026-12-03: "on an actual table, the
-// paddles continue to drift after letting go"): slowed by PADDLE_FRICTION, bouncing off the rink's
-// walls and the center line at PADDLE_WALL_RESTITUTION so it stays in its own half, and stopped
-// under STOP_THRESHOLD, as the puck is. It stays 'free'.
+// paddles continue to drift after letting go"): slowed by PADDLE_FRICTION, kept where a mallet can be
+// (confinePaddle: its own half, the pocket behind its goal line, around the goal) and bouncing off
+// whatever stops it at PADDLE_WALL_RESTITUTION, and stopped under STOP_THRESHOLD, as the puck is. It
+// stays 'free'.
 export function stepFreePaddle(paddle: PaddleState, board: BoardLayout, player: Player, dt: number, friction: number = PADDLE_FRICTION): PaddleState {
   const slowed = applyFriction({ x: paddle.vx, y: paddle.vy }, friction, dt)
   let vx = slowed.x
@@ -347,18 +427,13 @@ export function stepFreePaddle(paddle: PaddleState, board: BoardLayout, player: 
     vx = 0
     vy = 0
   }
-  let x = paddle.x + vx * dt
-  let y = paddle.y + vy * dt
-  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, board.paddleRadius)
-  if (x < minX || x > maxX) {
-    const edge = x < minX ? minX : maxX
-    x = Math.min(maxX, Math.max(minX, edge - (x - edge) * PADDLE_WALL_RESTITUTION))
-    vx = -vx * PADDLE_WALL_RESTITUTION
-  }
-  if (y < minY || y > maxY) {
-    const edge = y < minY ? minY : maxY
-    y = Math.min(maxY, Math.max(minY, edge - (y - edge) * PADDLE_WALL_RESTITUTION))
-    vy = -vy * PADDLE_WALL_RESTITUTION
+  const { x, y, normals } = confinePaddle(paddle, { x: paddle.x + vx * dt, y: paddle.y + vy * dt }, board, player)
+  for (const normal of normals) {
+    const into = vx * normal.x + vy * normal.y
+    if (into < 0) {
+      vx -= (1 + PADDLE_WALL_RESTITUTION) * into * normal.x
+      vy -= (1 + PADDLE_WALL_RESTITUTION) * into * normal.y
+    }
   }
   return { x, y, vx, vy, grip: 'free' }
 }
@@ -367,8 +442,8 @@ export function stepFreePaddle(paddle: PaddleState, board: BoardLayout, player: 
 // bodies, the mallet PADDLE_MASS_RATIO times the puck's mass. Overlapping, they're pushed apart along
 // the line between their centers, each by its share of the overlap (the lighter puck more), and if
 // they're closing, an impulse along that line with PADDLE_COLLISION_RESTITUTION moves both, keeping
-// their momentum. The mallet is then kept in its own half. A held mallet is a hand's and doesn't
-// move: see applyPaddleCollision.
+// their momentum. The mallet is then kept where a mallet can be (confinePaddle). A held mallet is a
+// hand's and doesn't move: see applyPaddleCollision.
 export function collidePuckWithFreePaddle(puck: PuckState, paddle: PaddleState, board: BoardLayout, player: Player, massRatio: number = PADDLE_MASS_RATIO, restitution: number = PADDLE_COLLISION_RESTITUTION): { puck: PuckState; paddle: PaddleState } {
   const minDistance = board.puckRadius + board.paddleRadius
   const dx = puck.x - paddle.x
@@ -393,7 +468,6 @@ export function collidePuckWithFreePaddle(puck: PuckState, paddle: PaddleState, 
     nextPaddle = { ...nextPaddle, vx: kicked.vx, vy: kicked.vy }
   }
 
-  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, board.paddleRadius)
-  nextPaddle = { ...nextPaddle, x: Math.min(maxX, Math.max(minX, nextPaddle.x)), y: Math.min(maxY, Math.max(minY, nextPaddle.y)), grip: 'free' }
-  return { puck: nextPuck, paddle: nextPaddle }
+  const kept = confinePaddle(paddle, nextPaddle, board, player)
+  return { puck: nextPuck, paddle: { ...nextPaddle, x: kept.x, y: kept.y, grip: 'free' } }
 }

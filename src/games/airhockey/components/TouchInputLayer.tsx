@@ -117,6 +117,13 @@ export default function TouchInputLayer({ humanPlayers, enabled, localWidth, loc
         .minDistance(0)
         .hitSlop({})
         .enabled(enabled)
+        // The finger's spot from the moment it touches down, not only once it starts to drag (on
+        // Android onStart waits for it to move): a finger put down and held still calls the mallet to
+        // it (Jay, 2026-12-03: "pucks don't snap back until I move my finger"). A tap that never drags
+        // calls it too, and onFinalize then lets it go where the finger was.
+        .onBegin((e) => {
+          scheduleOnRN(callWorkletCallback, touchKey, player, e.absoluteX, e.absoluteY)
+        })
         .onStart((e) => {
           scheduleOnRN(callWorkletCallback, touchKey, player, e.absoluteX, e.absoluteY)
         })
