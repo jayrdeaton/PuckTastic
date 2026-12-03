@@ -96,7 +96,13 @@ export const SOLO_LIVES = 3
 // Fast DeviceMotion sampling while a tilt-controlled paddle is actively steering: continuous paddle
 // steering reads as noticeably laggier/steppier at expo-sensors' slower default. TiltInputLayer is
 // the app's only DeviceMotion listener, so this global setting needs no restoring afterward.
-export const TILT_UPDATE_INTERVAL_MS = 20
+//
+// Under one 60 Hz frame (16.7 ms), so a tilt sample lands every frame. On Android expo-sensors sends a
+// reading on a screen frame only once MORE than this many ms have passed since the last (its
+// DeviceMotionModule checks on each Choreographer frame), so the 20 it was until 2026-12-03 sent one
+// every second frame: 30 a second on an LG Stylo 6, measured, and a tilted paddle moved only every
+// other frame. iOS hands it to CoreMotion as is (about 66 a second).
+export const TILT_UPDATE_INTERVAL_MS = 15
 
 // Degrees of beta/gamma drift from the calibrated baseline (see utils/tiltInput.ts) that produce
 // ZERO paddle movement - absorbs natural hand tremor and grip micro-adjustments that would

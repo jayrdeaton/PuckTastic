@@ -186,11 +186,19 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   // live), so there's time to back out, and no ball is served at nobody. Not at a computer, nor with
   // tilt steering, where nobody touches the screen to play.
   const [touching, setTouching] = useState<Record<Player, boolean>>({ 1: false, 2: false })
-  const handleTouchingChange = useCallback((player: Player, isTouching: boolean) => setTouching((current) => (current[player] === isTouching ? current : { ...current, [player]: isTouching })), [])
+  // The same, as it changes, for tilt steering, which stands aside while a finger is down (see
+  // TiltInputLayer): its samples land between renders.
+  const touchingRef = useRef<Record<Player, boolean>>({ 1: false, 2: false })
+  const handleTouchingChange = useCallback((player: Player, isTouching: boolean) => {
+    touchingRef.current = { ...touchingRef.current, [player]: isTouching }
+    setTouching((current) => (current[player] === isTouching ? current : { ...current, [player]: isTouching }))
+  }, [])
+  const isTouching = useCallback((player: Player) => touchingRef.current[player], [])
   const serveHeld = !atComputer && !tiltControlActive && humanPlayers.some((player) => !touching[player])
-  const { state, live, onStep, drawn, setPaddleTarget, resetGame } = useGameState(board, scoreToWin, ballSpeed, gameMode, hasBricks, paused, serveHeld)
-  // The keyboard's baseline and tilt's calibration: where a paddle is now, not at the last render
-  // (see KeyboardInputLayer).
+  const { state, live, onStep, drawn, setPaddleTarget, paddleTargetY, resetGame } = useGameState(board, scoreToWin, ballSpeed, gameMode, hasBricks, paused, serveHeld)
+  // The keyboard's baseline: where a paddle is now, not at the last render (see KeyboardInputLayer).
+  // Tilt calibrates from where it's headed instead (paddleTargetY), so a paddle a finger just let go
+  // of stays where the finger left it.
   const livePaddleY = useCallback((player: Player) => live().paddles[player].y, [live])
   const { phase, scores, bounceCount, bricks, lives } = state
 
@@ -203,6 +211,13 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   useEffect(() => {
     brokenBricks.set(bricks.map((b) => b.destroyed))
   }, [bricks, brokenBricks])
+  // Whether the ball waits for a serve, for its pulse on the board: a shared value, set the same way,
+  // so a serve or a point doesn't render the board either (it froze a paddle under a moving finger
+  // for 2 to 4 frames on an LG Stylo 6 as the ball was served, 2026-12-03).
+  const waiting = useSharedValue(phase !== 'live')
+  useEffect(() => {
+    waiting.set(phase !== 'live')
+  }, [phase, waiting])
   const hasProgress = phase !== 'gameOver' && (isSolo ? lives < SOLO_LIVES || bricks.some((b) => b.destroyed) : scores[0] > 0 || scores[1] > 0)
   // See hasProgressRef's own comment above - mirrors hasProgress into it every render.
   useEffect(() => {
@@ -423,7 +438,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
           courtRotationStyle
         ]}
       >
-        <Board board={board} drawn={drawn} phase={phase} showWalls={desktopBoard} bricks={bricks} brokenBricks={brokenBricks} soloMode={isSolo} turned={rotation !== 0} />
+        <Board board={board} drawn={drawn} waiting={waiting} showWalls={desktopBoard} bricks={bricks} brokenBricks={brokenBricks} soloMode={isSolo} turned={rotation !== 0} />
       </View>
 
       {/* Touch input - deliberately a SIBLING of the board's own rotated container, not nested
@@ -442,8 +457,10 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
 
       {/* Additive on top of TouchInputLayer's own always-on drag input, same precedent as
       KeyboardInputLayer above - see that component's own doc for why this never disables touch.
-      Always mounted (inert whenever `enabled` is false), same convention as the other two layers. */}
-      <TiltInputLayer player={humanPlayers[0]} enabled={tiltControlActive && !paused && phase !== 'gameOver'} phase={phase} rotation={rotation} board={board} paddleY={livePaddleY} onPaddleTargetY={setPaddleTarget} />
+      A finger down has the paddle to itself: tilt waits, then steers on from where the finger left
+      it (isTouching, paddleTargetY). Always mounted (inert whenever `enabled` is false), same
+      convention as the other two layers. */}
+      <TiltInputLayer player={humanPlayers[0]} enabled={tiltControlActive && !paused && phase !== 'gameOver'} phase={phase} rotation={rotation} board={board} paddleY={paddleTargetY} touching={isTouching} onPaddleTargetY={setPaddleTarget} />
 
       {/* Score labels - plain react-native-paper Text, not on the Skia canvas, small and faded
           against the side wall beside the center line, each on its own player's side (see

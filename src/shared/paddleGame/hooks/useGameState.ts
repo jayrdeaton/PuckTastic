@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
 import { BALL_SPEED_TIERS, PADDLE_VELOCITY_SMOOTHING_FRAMES, SERVE_PAUSE_MS, SOLO_LIVES } from '@/shared/paddleGame/constants/game'
 import { BallSpeedLevel, BallState, BoardLayout, Brick, GameMode, GameState, PaddleState, PaddleStates, Player } from '@/shared/paddleGame/types'
-import { buildSharedBrickField, buildSoloBrickField, centerBall, centerPaddle, clampPaddleY, servingBall } from '@/shared/paddleGame/utils/board'
+import { buildSharedBrickField, buildSoloBrickField, centerBall, centerPaddle, clampPaddleY, sameBrickField, servingBall } from '@/shared/paddleGame/utils/board'
 import { bricksActiveFor } from '@/shared/paddleGame/utils/gameMode'
 import { applyBrickCollision, applyPaddleCollision, clampPaddleSpeed, computePaddleVelocity, computeServeVelocity, computeTickSubsteps, stepPhysics } from '@/shared/paddleGame/utils/physics'
 
@@ -279,12 +279,15 @@ export function useGameState(board: BoardLayout, scoreToWin: number, ballSpeedLe
   // there (a point, a broken brick, a bounce's sound). A point or a lost life puts the ball back at
   // rest for the next serve inside the same tick, so the drawing jumps there rather than gliding
   // across the court. The reducer is made fresh every render, so settings changes reach the next
-  // action (useMotionReducer keeps the latest).
+  // action (useMotionReducer keeps the latest). Of the state, the board draws only the brick field's
+  // layout (broken bricks and the serve's wait come as shared values, see the play screen), so only a
+  // new layout (a resize, a new round) redraws it, and only that holds the drawing (`redraws`).
   const bricksActive = bricksActiveFor(mode, hasBricks)
   const { state, live, dispatch, step, onStep, drawn } = useMotionReducer(makeReducer(scoreToWin, ballSpeedLevel, mode, hasBricks), () => makeInitialState(board, mode, bricksActive), {
     positions,
     renders: (prev: GameState, next: GameState) => changedBesides(prev, next, ['ball', 'paddles']),
-    jumps: (prev: GameState, next: GameState) => prev.scores !== next.scores || prev.lives !== next.lives
+    jumps: (prev: GameState, next: GameState) => prev.scores !== next.scores || prev.lives !== next.lives,
+    redraws: (prev: GameState, next: GameState) => !sameBrickField(prev.bricks, next.bricks)
   })
 
   const boardRef = useRef(board)
@@ -310,6 +313,10 @@ export function useGameState(board: BoardLayout, scoreToWin: number, ballSpeedLe
     const clamped = clampPaddleY(y, boardRef.current)
     paddleTargetsRef.current = { ...paddleTargetsRef.current, [player]: clamped }
   }, [])
+  // Where a paddle is headed: the latest target written, which the next tick puts it at. Tilt
+  // steering calibrates from it, so a paddle a finger just let go of stays where the finger left it
+  // even before the tick that commits its last move (see TiltInputLayer).
+  const paddleTargetY = useCallback((player: Player) => paddleTargetsRef.current[player], [])
 
   // With bricks the loop runs while a serve waits too, so the paddles follow their players and the
   // ball rides on the server's (see TICK).
@@ -374,5 +381,5 @@ export function useGameState(board: BoardLayout, scoreToWin: number, ballSpeedLe
     [dispatch]
   )
 
-  return { state, live, onStep, drawn, setPaddleTarget, resetGame }
+  return { state, live, onStep, drawn, setPaddleTarget, paddleTargetY, resetGame }
 }

@@ -35,6 +35,7 @@ const Animated = {
   useAnimatedProps: (updater?: () => unknown) => (typeof updater === 'function' ? updater() : {}),
   useAnimatedScrollHandler: (handler: (...args: unknown[]) => unknown) => handler,
   useDerivedValue: (updater?: () => unknown) => ({ value: typeof updater === 'function' ? updater() : undefined }),
+  useAnimatedReaction: () => undefined,
   withTiming: passthrough,
   withSpring: passthrough,
   withDecay: passthrough,

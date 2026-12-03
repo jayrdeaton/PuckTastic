@@ -34,6 +34,14 @@ describe('the boards', () => {
     for (const board of BOARDS) expect(readFileSync(join(SRC, board), 'utf8')).toMatch(/export default memo\(Board\b/)
   })
 
+  it("keep a serve or a point from rendering the paddle board: the ball's waiting pulse comes as a shared value, not the phase", () => {
+    // A phase prop rendered the board at every serve, and Skia's re-record froze a paddle under a moving
+    // finger for 2 to 4 frames on the Stylo, then it rushed to catch up (2026-12-03).
+    expect(readFileSync(join(SRC, 'shared/paddleGame/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bwaiting=\{waiting\}/)
+    expect(readFileSync(join(SRC, 'shared/paddleGame/PlayScreen.tsx'), 'utf8')).not.toMatch(/<Board\b[^>]*\bphase=/)
+    expect(readFileSync(join(SRC, 'shared/paddleGame/components/Board.tsx'), 'utf8')).not.toMatch(/^\s+phase\??: |function Board\(\{[^}]*\bphase\b/m)
+  })
+
   it('tell BoardCanvas when they sit in a turned view, where a SurfaceView would draw unturned', () => {
     expect(readFileSync(join(SRC, 'games/airhockey/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bturned=\{rotationDeg !== 0\}/)
     expect(readFileSync(join(SRC, 'shared/paddleGame/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bturned=\{rotation !== 0\}/)

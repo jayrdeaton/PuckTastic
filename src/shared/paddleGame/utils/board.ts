@@ -133,3 +133,10 @@ export function buildSharedBrickField(board: BoardLayout): Brick[] {
 // computeLocalContainerSize's short/long swap, just resolved one level up in game.tsx rather than
 // inside board.ts itself (board.ts stays orientation-agnostic; game.tsx decides which real
 // width/height to feed it based on live orientationMode).
+
+// Whether two brick fields are laid out alike, broken bricks aside: what the board draws from them
+// (which are broken comes as a shared value), so the board doesn't render, and Skia doesn't record its
+// scene again, for a brick breaking.
+export function sameBrickField(a: Brick[], b: Brick[]): boolean {
+  return a === b || (a.length === b.length && a.every((brick, i) => brick.x === b[i].x && brick.y === b[i].y && brick.width === b[i].width && brick.height === b[i].height))
+}

@@ -1,13 +1,14 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { DashPathEffect, Group, Line, Rect, RoundedRect, vec } from '@shopify/react-native-skia'
 import { Disc, ObstacleRect } from '@tastic/sprites/shapes'
-import { memo, useEffect } from 'react'
+import { memo } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { cancelAnimation, Easing, SharedValue, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
+import { cancelAnimation, Easing, SharedValue, useAnimatedReaction, useDerivedValue, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 
 import { BoardCanvas } from '@/shared/BoardCanvas'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
-import { BoardLayout, Brick, GamePhase } from '@/shared/paddleGame/types'
+import { BoardLayout, Brick } from '@/shared/paddleGame/types'
+import { sameBrickField } from '@/shared/paddleGame/utils/board'
 
 export interface BoardProps {
   board: BoardLayout
@@ -15,7 +16,11 @@ export interface BoardProps {
   // 1's paddle, player 2's, [x, y] each). A tick that only moves them doesn't render (see
   // useMotionReducer).
   drawn: SharedValue<number[]>
-  phase: GamePhase
+  // Whether the ball waits for a serve (any phase but 'live'), for its pulse. A shared value, not the
+  // phase: a prop that changes at every serve and every point rendered the board then, and Skia's
+  // re-record held the drawing for 2 to 4 frames on an LG Stylo 6, freezing a paddle under a moving
+  // finger right as the ball was served (2026-12-03).
+  waiting: SharedValue<boolean>
   // Perimeter top/bottom walls - see game.tsx's isDesktopWeb. On a phone (native or mobile web)
   // they'd sit redundantly right against the device's own physical edge, which already reads as the
   // boundary; only desktop web, with no such edge, gets them drawn.
@@ -36,16 +41,11 @@ export interface BoardProps {
 // bounces, a little stronger than the dashed center line.
 const FAR_LINE_WIDTH = 2
 
-// Whether two brick fields are laid out alike, broken bricks aside.
-function sameField(a: Brick[], b: Brick[]): boolean {
-  return a.length === b.length && a.every((brick, i) => brick.x === b[i].x && brick.y === b[i].y && brick.width === b[i].width && brick.height === b[i].height)
-}
-
 // Memoized: a render of the play screen that changes nothing here (a bounce's sound, a brick breaking:
 // see brokenBricks) skips the board, and with it Skia recording the whole scene again. Each of those
 // re-records held the JS thread for 5 to 40 ms on an LG Stylo 6, and froze the ball for 3 or 4 frames
 // until Skia's mapper for the new scene started (2026-11-29).
-export default memo(Board, (prev, next) => (Object.keys(next) as (keyof BoardProps)[]).every((key) => prev[key] === next[key] || (key === 'bricks' && sameField(prev.bricks, next.bricks))))
+export default memo(Board, (prev, next) => (Object.keys(next) as (keyof BoardProps)[]).every((key) => prev[key] === next[key] || (key === 'bricks' && sameBrickField(prev.bricks, next.bricks))))
 
 // One brick of the field, drawn until it's broken: a plain Rect, as @tastic/sprites' ObstacleRect draws
 // one, since its opacity takes no shared value.
@@ -54,7 +54,7 @@ function BrickRect({ brick, index, broken, color }: { brick: Brick; index: numbe
   return <Rect x={brick.x} y={brick.y} width={brick.width} height={brick.height} color={color} opacity={opacity} />
 }
 
-function Board({ board, drawn, phase, showWalls, bricks, brokenBricks, soloMode, turned }: BoardProps) {
+function Board({ board, drawn, waiting, showWalls, bricks, brokenBricks, soloMode, turned }: BoardProps) {
   const { x, y, width, height, wallThickness, ballRadius, paddleWidth, paddleHeight } = board
   const { colors: themeColors, dark } = useAutoPaperTheme()
 
@@ -70,19 +70,23 @@ function Board({ board, drawn, phase, showWalls, bricks, brokenBricks, soloMode,
 
   // A gentle "not live yet" breathe during the pre-game/post-point pause - plain and static once
   // play is actually live. The whole puck pulses, not just its ring as Air Hockey's does, since a
-  // white ring alone doesn't show on a light theme.
-  const waiting = phase !== 'live'
+  // white ring alone doesn't show on a light theme. Started and stopped on the UI thread as `waiting`
+  // changes, so neither needs a render of the board.
   const idlePulseT = useSharedValue(0)
-  useEffect(() => {
-    if (waiting) {
-      idlePulseT.value = 0
-      idlePulseT.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true)
-    } else {
-      cancelAnimation(idlePulseT)
-      idlePulseT.value = 0
+  useAnimatedReaction(
+    () => waiting.value,
+    (now, before) => {
+      if (now === before) return
+      if (now) {
+        idlePulseT.value = 0
+        idlePulseT.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true)
+      } else {
+        cancelAnimation(idlePulseT)
+        idlePulseT.value = 0
+      }
     }
-  }, [waiting]) // eslint-disable-line react-hooks/exhaustive-deps
-  const ballOpacity = useDerivedValue(() => (waiting ? 0.5 + idlePulseT.value * 0.5 : 1))
+  )
+  const ballOpacity = useDerivedValue(() => (waiting.value ? 0.5 + idlePulseT.value * 0.5 : 1))
 
   // ~0.3x paddleWidth corner radius, per the design spec - a small, subtle round rather than a
   // fully pill-shaped bar.

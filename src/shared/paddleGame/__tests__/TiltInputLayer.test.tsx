@@ -29,14 +29,20 @@ const board = { paddleMinY: 0, paddleMaxY: 200 } as BoardLayout
 const deg = (degrees: number) => (degrees * Math.PI) / 180
 const sample = (beta: number, gamma: number) => ({ rotation: { beta: deg(beta), gamma: deg(gamma) }, orientation: 0 })
 
+// Where the paddle is headed and whether a finger is down, set by each test.
+let mockPaddleY = 100
+let mockTouching = false
+
 beforeEach(() => {
   mockOrientation = Orientation.PORTRAIT_UP
   mockEmit = null
+  mockPaddleY = 100
+  mockTouching = false
 })
 
 async function renderLayer(rotation: 0 | -90 = -90) {
   const onPaddleTargetY = jest.fn()
-  const result = await render(<TiltInputLayer player={1} enabled phase='live' rotation={rotation} board={board} paddleY={() => 100} onPaddleTargetY={onPaddleTargetY} />)
+  const result = await render(<TiltInputLayer player={1} enabled phase='live' rotation={rotation} board={board} paddleY={() => mockPaddleY} touching={() => mockTouching} onPaddleTargetY={onPaddleTargetY} />)
   return { onPaddleTargetY, ...result }
 }
 
@@ -64,6 +70,33 @@ describe('TiltInputLayer', () => {
     expect(onPaddleTargetY).not.toHaveBeenCalled()
     mockEmit!(sample(10, -40))
     expect(onPaddleTargetY).toHaveBeenLastCalledWith(1, 100)
+  })
+
+  // Jay, 2026-12-03, Breaker on his Android with Tilt Control on: the paddle jittered under his finger
+  // and went back to the middle when he let go. Tilt kept steering from the serve's baseline whether a
+  // finger was down or not.
+  it('leaves the paddle to a finger while one is down, then steers on from where the finger left it', async () => {
+    const { onPaddleTargetY } = await renderLayer()
+    mockEmit!(sample(0, 0))
+
+    mockTouching = true
+    mockEmit!(sample(0, 40))
+    mockEmit!(sample(0, 40))
+    // Tilted to the end of travel, but the finger has the paddle.
+    expect(onPaddleTargetY).not.toHaveBeenCalled()
+
+    // The finger dragged the paddle to 30 and let go, the phone still tilted.
+    mockPaddleY = 30
+    mockTouching = false
+    mockEmit!(sample(0, 40))
+    expect(onPaddleTargetY).not.toHaveBeenCalled()
+    mockEmit!(sample(0, 40))
+    // It stays where the finger left it, not back at the serve's 100 or out at the tilt's 200.
+    expect(onPaddleTargetY).toHaveBeenLastCalledWith(1, 30)
+
+    // And tilting steers it on from there.
+    mockEmit!(sample(0, 65))
+    expect(onPaddleTargetY).toHaveBeenLastCalledWith(1, 130)
   })
 
   it('stops following the interface when unmounted', async () => {

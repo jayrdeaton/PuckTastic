@@ -14,6 +14,13 @@ export interface MotionReducerOptions<S> {
   // Whether a step put the pieces somewhere new rather than moving them there (a ball placed for the
   // next serve), so the drawing jumps there once it gets to that step instead of gliding across.
   jumps?: (prev: S, next: S) => boolean
+  // Whether rendering a change renders the board, so Skia records its scene again and the drawing has
+  // to wait for that (see MotionStep.waitFor). Every render by default. A game whose board takes no
+  // part of the state that changes during play says so here, and the drawing never waits on a render
+  // that only changes what's around the board: on an LG Stylo 6 the wait for the serve's render (its
+  // commit, its effects and a task after them) outlasted the drawing's lag, and a paddle under a
+  // moving finger stood still for 1 to 3 frames as the ball was served (2026-12-03).
+  redraws?: (prev: S, next: S) => boolean
 }
 
 export interface MotionReducer<S, A> {
@@ -72,12 +79,12 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
   const motion = useSharedValue(restingMotion(initialPositions))
   const drawn = useSharedValue(initialPositions)
 
-  // The renders asked of React so far (renderState), and the last state handed to it, so a render
-  // that changes nothing isn't counted. After each commit the UI thread is told the latest is on
-  // screen (`shown`), one task later, after Skia has recorded the scene and asked for its mapper: UI
-  // jobs run in order, so by then the canvas follows `drawn` again. Steps queued after a render was
-  // asked for wait for it (MotionStep.waitFor), so the drawing never runs ahead of what the canvas
-  // can show.
+  // The renders of the board asked of React so far (renderState; see `redraws`), and the last state
+  // handed to it, so a render that changes nothing isn't counted. After each commit the UI thread is
+  // told the latest is on screen (`shown`), one task later, after Skia has recorded the scene and
+  // asked for its mapper: UI jobs run in order, so by then the canvas follows `drawn` again. Steps
+  // queued after a render of the board was asked for wait for it (MotionStep.waitFor), so the drawing
+  // never runs ahead of what the canvas can show.
   const rendersRef = useRef(0)
   const requestedRef = useRef(state)
   const shown = useSharedValue(0)
@@ -97,11 +104,13 @@ export function useMotionReducer<S, A>(reducer: (state: S, action: A) => S, init
     fallbackRef.current = null
   }, [])
 
-  // Hands React the live state, counted as a render asked for (see rendersRef) if it's new.
+  // Hands React the live state, counted as a render of the board asked for (see rendersRef) if it's
+  // new and renders the board.
   const renderState = useCallback(() => {
     if (requestedRef.current === liveRef.current) return
+    const redraws = optionsRef.current.redraws?.(requestedRef.current, liveRef.current) ?? true
     requestedRef.current = liveRef.current
-    rendersRef.current += 1
+    if (redraws) rendersRef.current += 1
     setState(liveRef.current)
   }, [])
 

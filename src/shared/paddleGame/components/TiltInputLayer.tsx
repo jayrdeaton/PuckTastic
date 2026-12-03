@@ -19,10 +19,13 @@ export interface TiltInputLayerProps {
   // Read fresh each sample, since an iPad turning mid-round changes it.
   rotation: 0 | -90
   board: BoardLayout
-  // This player's CURRENT paddle Y (the live state's, useGameState's `live`), read at the moment
+  // Where this player's paddle is headed now (useGameState's paddleTargetY), read at the moment
   // (re)calibration fires. A getter, not a prop: a physics tick that only moves the paddle doesn't
   // render (see useMotionReducer), so a rendered Y would be stale, as KeyboardInputLayer's is too.
   paddleY: (player: Player) => number
+  // Whether this player has a finger down (TouchInputLayer), read on every sample. A getter for the
+  // same reason: a sample that lands before the render that would carry the touch mustn't steer.
+  touching: (player: Player) => boolean
   onPaddleTargetY: (player: Player, y: number) => void
 }
 
@@ -42,10 +45,17 @@ export interface TiltInputLayerProps {
 // recalibrates where the paddle is, as a fresh serve does, so the paddle never jumps; steering stays
 // within TILT_MAX_DEG of the serve's hold, well short of what turns the interface. Phones are always
 // portrait.
-export default function TiltInputLayer({ player, enabled, phase, rotation, board, paddleY, onPaddleTargetY }: TiltInputLayerProps) {
-  const latestRef = useRef({ player, rotation, board, paddleY, onPaddleTargetY })
+//
+// A finger on the screen has the paddle to itself (Jay, 2026-12-03): while it's down tilt writes
+// nothing, and the first sample after it lifts recalibrates from where the finger left the paddle, so
+// the paddle stays there until the phone is tilted. Before, tilt kept writing every sample from the
+// serve's baseline, so the paddle flicked between the finger and the tilt's spot while a finger was
+// down (a finger held still sends no moves, so tilt had it) and went back to the tilt's spot, the
+// middle for a phone held steady since the serve, as the finger lifted.
+export default function TiltInputLayer({ player, enabled, phase, rotation, board, paddleY, touching, onPaddleTargetY }: TiltInputLayerProps) {
+  const latestRef = useRef({ player, rotation, board, paddleY, touching, onPaddleTargetY })
   useEffect(() => {
-    latestRef.current = { player, rotation, board, paddleY, onPaddleTargetY }
+    latestRef.current = { player, rotation, board, paddleY, touching, onPaddleTargetY }
   })
 
   const baselineRef = useRef<TiltBaseline | null>(null)
@@ -64,7 +74,11 @@ export default function TiltInputLayer({ player, enabled, phase, rotation, board
     const subscription = DeviceMotion.addListener((measurement) => {
       const { rotation: sensorRotation } = measurement
       if (!sensorRotation) return
-      const { player, rotation, board, paddleY, onPaddleTargetY } = latestRef.current
+      const { player, rotation, board, paddleY, touching, onPaddleTargetY } = latestRef.current
+      if (touching(player)) {
+        needsCalibrationRef.current = true
+        return
+      }
       const orientation = interfaceOrientation.current(measurement.orientation)
 
       if (needsCalibrationRef.current || baselineRef.current?.orientation !== orientation) {
