@@ -36,6 +36,10 @@ Hockey's mallets slide, get knocked and come back") and Box Hockey's turns, flic
 - **Coin flip only** for the tip-off: Box Hockey's ceremony, with no tip-off dial in the loadout.
 - **Sizes:** every disc the size of Air Hockey's medium mallet (about 1.3 times the medium puck's
   radius), the goalie the same, with puck size and disc size dials as Air Hockey's.
+- **Flick only, and no shot preview** (Jay, the same day): Flick feels best, and a shot preview would go
+  with more control styles, which he isn't sure he wants. Neither is planned; the settings still keep a
+  control style per player, so one could be added later without moving saved data. Box Hockey keeps its
+  Stick, Pull and Push and its Shot preview as they are ("Keep them").
 - **The shot clock is a setting, off by default** (Jay, the same day: "just make shot clock a setting").
   The loadout's Match rules dial holds it under the score to win: Off, 20, 10 or 5 seconds. It runs on
   a person's turn once everything has stopped, pauses under a dialog, and passes the turn when it runs
@@ -85,5 +89,5 @@ Left:
 - **On a device:** the Stylo with seven bodies (frame rate, the CPU's think time at Medium and Hard), the flick's feel (`MAX_DISC_SPEED`, the friction and `SLIDE_DRAG`, `DISC_MASS_RATIO`, `GOAL_OPEN_FRACTION` 0.4), iPhone and iPad.
 - **The icon:** a placeholder drawn in code (`components/GameIcon.tsx`) until Jay's art (`art/icon.svg`, as the other games).
 - **Store screenshots and art:** Home now shows five games and the search art says "Four Puck Games"; both need redoing before the listing goes up with "Five Puck Games".
-- **For Jay to decide:** whether the CPU should take Eager play's early flicks (it waits for a full stop now); whether a wide window (an iPad in landscape, a desktop browser) should turn the rink as Air Hockey's does (it stays top to bottom, letterboxed on desktop); more control styles (Box Hockey's Stick, Pull and Push).
+- **For Jay to decide:** whether the CPU should take Eager play's early flicks (it waits for a full stop now); whether a wide window (an iPad in landscape, a desktop browser) should turn the rink as Air Hockey's does (it stays top to bottom, letterboxed on desktop).
 
