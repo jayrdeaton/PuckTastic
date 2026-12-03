@@ -137,7 +137,13 @@ export interface PaddleState {
   y: number
   vx: number
   vy: number
+  // What holds the mallet (Jay, 2026-12-03): 'held' follows its target exactly (a finger, keys, the
+  // CPU); 'reaching' races to a finger put down away from it (PADDLE_RECALL_SPEED); 'free' slides on
+  // its own, let go of, and the puck knocks it (PADDLE_MASS_RATIO). Absent reads as 'held'.
+  grip?: PaddleGrip
 }
+
+export type PaddleGrip = 'held' | 'reaching' | 'free'
 
 export type PaddleStates = Record<Player, PaddleState>
 

@@ -1,13 +1,21 @@
 import { useGameLoop } from '@tastic/core'
 import { useCallback, useEffect, useRef } from 'react'
 
-import { GOAL_SERVE_PAUSE_MS, PADDLE_VELOCITY_SMOOTHING_FRAMES } from '@/games/airhockey/constants/game'
+import { GOAL_SERVE_PAUSE_MS, MAX_PADDLE_SPEED, PADDLE_RECALL_SPEED, PADDLE_VELOCITY_SMOOTHING_FRAMES } from '@/games/airhockey/constants/game'
 import { BoardLayout, GameState, GoalSide, PaddleState, Player, PuckState } from '@/games/airhockey/types'
 import { centerPaddle, centerPuck, clampToOwnHalf, faceoffZoneCenter } from '@/games/airhockey/utils/board'
-import { applyPaddleCollision, clampPaddleSpeed, computePaddleVelocity, stepPhysics } from '@/games/airhockey/utils/physics'
+import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
 
-type PaddleTargets = Record<Player, { x: number; y: number }>
+// Where each player's mallet is headed: held to x, y (a finger, keys or the CPU), or let go of there
+// with the finger's velocity (`release`, px per 60 Hz frame), which the mallet slides on with once it
+// gets there (see movePaddle). null: nothing has held it yet, so it slides free.
+export interface PaddleTarget {
+  x: number
+  y: number
+  release?: { vx: number; vy: number }
+}
+type PaddleTargets = Record<Player, PaddleTarget | null>
 
 type Action = { type: 'TICK'; board: BoardLayout; dt: number; targets: PaddleTargets } | { type: 'START' } | { type: 'GOAL_SERVE'; board: BoardLayout; zoneIndex: 0 | 1 } | { type: 'RESET'; board: BoardLayout } | { type: 'RESCALE'; prevBoard: BoardLayout; board: BoardLayout }
 
@@ -31,6 +39,13 @@ function rescalePoint<T extends { x: number; y: number; vx: number; vy: number }
   return { ...point, x: board.x + fx * board.width, y: board.y + fy * board.height, vx: point.vx * scaleX, vy: point.vy * scaleY }
 }
 
+// A mallet's target, onto a resized board the same way (rescalePoint), its release velocity with it.
+function rescaleTarget(target: PaddleTarget | null, prevBoard: BoardLayout, board: BoardLayout): PaddleTarget | null {
+  if (target === null) return null
+  const point = rescalePoint({ x: target.x, y: target.y, vx: target.release?.vx ?? 0, vy: target.release?.vy ?? 0 }, prevBoard, board)
+  return target.release ? { x: point.x, y: point.y, release: { vx: point.vx, vy: point.vy } } : { x: point.x, y: point.y }
+}
+
 function makeInitialState(board: BoardLayout): GameState {
   const puckPos = centerPuck(board)
   const p1 = centerPaddle(board, 1)
@@ -39,7 +54,7 @@ function makeInitialState(board: BoardLayout): GameState {
     phase: 'idle',
     scores: [0, 0],
     puck: { ...puckPos, vx: 0, vy: 0 },
-    paddles: { 1: { ...p1, vx: 0, vy: 0 }, 2: { ...p2, vx: 0, vy: 0 } },
+    paddles: { 1: { ...p1, vx: 0, vy: 0, grip: 'free' }, 2: { ...p2, vx: 0, vy: 0, grip: 'free' } },
     lastScoredGoal: null,
     bounceCount: 0,
     goalDoorHitCount: 0,
@@ -67,7 +82,26 @@ function commitPaddle(prev: PaddleState, target: { x: number; y: number }, dt: n
   const instant = computePaddleVelocity(prev.x, prev.y, target.x, target.y, dt)
   const alpha = 1 / PADDLE_VELOCITY_SMOOTHING_FRAMES
   const smoothed = clampPaddleSpeed(prev.vx + (instant.vx - prev.vx) * alpha, prev.vy + (instant.vy - prev.vy) * alpha)
-  return { x: target.x, y: target.y, vx: smoothed.vx, vy: smoothed.vy }
+  return { x: target.x, y: target.y, vx: smoothed.vx, vy: smoothed.vy, grip: 'held' }
+}
+
+// One player's mallet over a tick, by what holds it (Jay, 2026-12-03). Nothing holding it, or let go
+// of and already sliding: it slides on (stepFreePaddle). Held and caught up with its target: it
+// follows exactly (commitPaddle). A finger put down away from it, or let go of before it got there:
+// it races there at PADDLE_RECALL_SPEED, not a teleport, held all the way (the puck can't move it, and
+// it can hit the puck on the way); arriving, it's held, or if the finger has lifted meanwhile it slides
+// off with the finger's release velocity (a tap stops it there).
+function movePaddle(prev: PaddleState, target: PaddleTarget | null, board: BoardLayout, player: Player, dt: number): PaddleState {
+  const grip = prev.grip ?? 'held'
+  if (target === null || (target.release && grip === 'free')) return stepFreePaddle(prev, board, player, dt)
+  if (grip === 'held' && !target.release) return commitPaddle(prev, target, dt)
+  const dx = target.x - prev.x
+  const dy = target.y - prev.y
+  const distance = Math.hypot(dx, dy)
+  const reach = PADDLE_RECALL_SPEED * dt
+  if (distance > reach) return { ...commitPaddle(prev, { x: prev.x + (dx / distance) * reach, y: prev.y + (dy / distance) * reach }, dt), grip: 'reaching' }
+  if (target.release) return { x: target.x, y: target.y, vx: target.release.vx, vy: target.release.vy, grip: 'free' }
+  return commitPaddle(prev, target, dt)
 }
 
 export function makeReducer(scoreToWin: number, friction: number) {
@@ -85,13 +119,22 @@ export function makeReducer(scoreToWin: number, friction: number) {
         if (state.phase !== 'live') return state
 
         const paddles = {
-          1: commitPaddle(state.paddles[1], action.targets[1], action.dt),
-          2: commitPaddle(state.paddles[2], action.targets[2], action.dt)
+          1: movePaddle(state.paddles[1], action.targets[1], action.board, 1, action.dt),
+          2: movePaddle(state.paddles[2], action.targets[2], action.board, 2, action.dt)
         }
 
+        // A held (or reaching) mallet is a hand's: the puck bounces off it and can't move it. A loose
+        // one is knocked as well (collidePuckWithFreePaddle).
         let puck: PuckState = state.puck
-        puck = applyPaddleCollision(puck, state.paddles[1], paddles[1], action.board.puckRadius, action.board.paddleRadius)
-        puck = applyPaddleCollision(puck, state.paddles[2], paddles[2], action.board.puckRadius, action.board.paddleRadius)
+        for (const player of [1, 2] as const) {
+          if (paddles[player].grip === 'free') {
+            const hit = collidePuckWithFreePaddle(puck, paddles[player], action.board, player)
+            puck = hit.puck
+            paddles[player] = hit.paddle
+          } else {
+            puck = applyPaddleCollision(puck, state.paddles[player], paddles[player], action.board.puckRadius, action.board.paddleRadius)
+          }
+        }
         const result = stepPhysics(puck, action.board, action.dt, friction)
 
         // A puck rattling between a pocket's back wall and its one-way door hits the door again on
@@ -145,17 +188,22 @@ export function makeReducer(scoreToWin: number, friction: number) {
       // scored-on player's own rink faceoff zones (action.zoneIndex, randomized at the dispatch
       // site below - reducers stay pure) rather than dead center, the same way a real rink awards
       // the ensuing faceoff to whoever just conceded.
+      //
+      // The mallets stay where they are, as on a real table (Jay, 2026-12-03; they went back to
+      // center until then): held, reaching or sliding, they carry on from where the goal stopped
+      // them. So the puck isn't served under the scored-on player's mallet, it takes the other zone
+      // when that one is covered (one mallet can't cover both: they're over half the rink's width apart).
       case 'GOAL_SERVE': {
         if (state.phase !== 'goalScored') return state
         const scoredOnPlayer: Player = state.lastScoredGoal === 'top' ? 2 : 1
-        const puckPos = faceoffZoneCenter(action.board, scoredOnPlayer, action.zoneIndex)
-        const p1 = centerPaddle(action.board, 1)
-        const p2 = centerPaddle(action.board, 2)
+        const mallet = state.paddles[scoredOnPlayer]
+        const covered = (spot: { x: number; y: number }) => Math.hypot(spot.x - mallet.x, spot.y - mallet.y) < action.board.puckRadius + action.board.paddleRadius
+        const picked = faceoffZoneCenter(action.board, scoredOnPlayer, action.zoneIndex)
+        const puckPos = covered(picked) ? faceoffZoneCenter(action.board, scoredOnPlayer, action.zoneIndex === 0 ? 1 : 0) : picked
         return {
           ...state,
           phase: 'live',
           puck: { ...puckPos, vx: 0, vy: 0 },
-          paddles: { 1: { ...p1, vx: 0, vy: 0 }, 2: { ...p2, vx: 0, vy: 0 } },
           lastScoredGoal: null,
           puckInPlay: false
         }
@@ -204,12 +252,24 @@ export function useGameState(board: BoardLayout, scoreToWin: number, friction: n
   // would re-render well over 60 times a second on some devices). The physics tick reads whatever
   // this ref currently holds once per animation frame - the same cadence stepPhysics itself runs
   // at - and folds the read into the SAME TICK dispatch that also steps the puck, so a player's
-  // and the AI's target both flow through this identical commit path (see commitPaddle above).
-  const paddleTargetsRef = useRef<PaddleTargets>({ 1: centerPaddle(board, 1), 2: centerPaddle(board, 2) })
+  // and the AI's target both flow through this identical commit path (see movePaddle above). Empty
+  // until something first holds a mallet, so an untouched one is loose and the puck can knock it.
+  const paddleTargetsRef = useRef<PaddleTargets>({ 1: null, 2: null })
 
   const setPaddleTarget = useCallback((player: Player, x: number, y: number) => {
     const clamped = clampToOwnHalf(x, y, boardRef.current, player, boardRef.current.paddleRadius)
     paddleTargetsRef.current = { ...paddleTargetsRef.current, [player]: clamped }
+  }, [])
+
+  // A finger lifting off a mallet (TouchInputLayer), with its velocity in rink px per second: the
+  // mallet slides on with it, capped at MAX_PADDLE_SPEED, once it's where the finger was (see
+  // movePaddle). The gesture's own velocity, not the mallet's, which only counts the frames the
+  // finger's moves reached the physics: a fling's last few may not have.
+  const releasePaddle = useCallback((player: Player, vxPerSecond: number, vyPerSecond: number) => {
+    const target = paddleTargetsRef.current[player]
+    if (target === null) return
+    const release = clampPaddleSpeed(vxPerSecond / 60, vyPerSecond / 60, MAX_PADDLE_SPEED)
+    paddleTargetsRef.current = { ...paddleTargetsRef.current, [player]: { x: target.x, y: target.y, release } }
   }, [])
 
   useGameLoop((dt) => step({ type: 'TICK', board: boardRef.current, dt, targets: paddleTargetsRef.current }, dt), { enabled: state.phase === 'live' && !paused, maxDt: 2.5 })
@@ -234,11 +294,11 @@ export function useGameState(board: BoardLayout, scoreToWin: number, friction: n
     // resort anti-NaN fallback), which would collapse the puck AND BOTH paddles onto the exact
     // same center point instead of each landing at its own distinct starting position.
     if (prevBoard.width <= 0 || prevBoard.height <= 0) {
-      paddleTargetsRef.current = { 1: centerPaddle(board, 1), 2: centerPaddle(board, 2) }
+      paddleTargetsRef.current = { 1: null, 2: null }
       dispatch({ type: 'RESET', board })
       return
     }
-    paddleTargetsRef.current = { 1: rescalePoint({ ...paddleTargetsRef.current[1], vx: 0, vy: 0 }, prevBoard, board), 2: rescalePoint({ ...paddleTargetsRef.current[2], vx: 0, vy: 0 }, prevBoard, board) }
+    paddleTargetsRef.current = { 1: rescaleTarget(paddleTargetsRef.current[1], prevBoard, board), 2: rescaleTarget(paddleTargetsRef.current[2], prevBoard, board) }
     dispatch({ type: 'RESCALE', prevBoard, board })
   }, [board, dispatch])
 
@@ -261,11 +321,11 @@ export function useGameState(board: BoardLayout, scoreToWin: number, friction: n
 
   const resetGame = useCallback(
     (currentBoard: BoardLayout) => {
-      paddleTargetsRef.current = { 1: centerPaddle(currentBoard, 1), 2: centerPaddle(currentBoard, 2) }
+      paddleTargetsRef.current = { 1: null, 2: null }
       dispatch({ type: 'RESET', board: currentBoard })
     },
     [dispatch]
   )
 
-  return { state, live, onStep, drawn, setPaddleTarget, resetGame }
+  return { state, live, onStep, drawn, setPaddleTarget, releasePaddle, resetGame }
 }

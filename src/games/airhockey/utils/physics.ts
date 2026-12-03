@@ -1,7 +1,8 @@
 import { applyFriction, boardCornerQuadrant, circleVsCircle, circleVsRect, circleVsRoundedCorner, reflectOffNormal } from '@tastic/physics'
 
-import { FRICTION_LEVELS, MAX_PADDLE_SPEED, PADDLE_COLLISION_RESTITUTION, STOP_THRESHOLD, WALL_RESTITUTION } from '@/games/airhockey/constants/game'
-import { BoardLayout, PaddleState, PuckState } from '@/games/airhockey/types'
+import { FRICTION_LEVELS, MAX_PADDLE_SPEED, PADDLE_COLLISION_RESTITUTION, PADDLE_FRICTION, PADDLE_MASS_RATIO, PADDLE_WALL_RESTITUTION, STOP_THRESHOLD, WALL_RESTITUTION } from '@/games/airhockey/constants/game'
+import { BoardLayout, PaddleState, Player, PuckState } from '@/games/airhockey/types'
+import { ownHalfBounds } from '@/games/airhockey/utils/board'
 
 export interface PhysicsResult extends PuckState {
   scored: 1 | 2 | null
@@ -332,4 +333,67 @@ export function applyPaddleCollision(puck: PuckState, prevPaddle: PaddleState, p
   const reflected = reflectOffNormal(relativeVelocity, normal, restitution)
 
   return { x, y, vx: reflected.x + paddle.vx, vy: reflected.y + paddle.vy }
+}
+
+// A mallet let go of, sliding on its own for `dt` frames (Jay, 2026-12-03: "on an actual table, the
+// paddles continue to drift after letting go"): slowed by PADDLE_FRICTION, bouncing off the rink's
+// walls and the center line at PADDLE_WALL_RESTITUTION so it stays in its own half, and stopped
+// under STOP_THRESHOLD, as the puck is. It stays 'free'.
+export function stepFreePaddle(paddle: PaddleState, board: BoardLayout, player: Player, dt: number, friction: number = PADDLE_FRICTION): PaddleState {
+  const slowed = applyFriction({ x: paddle.vx, y: paddle.vy }, friction, dt)
+  let vx = slowed.x
+  let vy = slowed.y
+  if (Math.hypot(vx, vy) < STOP_THRESHOLD) {
+    vx = 0
+    vy = 0
+  }
+  let x = paddle.x + vx * dt
+  let y = paddle.y + vy * dt
+  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, board.paddleRadius)
+  if (x < minX || x > maxX) {
+    const edge = x < minX ? minX : maxX
+    x = Math.min(maxX, Math.max(minX, edge - (x - edge) * PADDLE_WALL_RESTITUTION))
+    vx = -vx * PADDLE_WALL_RESTITUTION
+  }
+  if (y < minY || y > maxY) {
+    const edge = y < minY ? minY : maxY
+    y = Math.min(maxY, Math.max(minY, edge - (y - edge) * PADDLE_WALL_RESTITUTION))
+    vy = -vy * PADDLE_WALL_RESTITUTION
+  }
+  return { x, y, vx, vy, grip: 'free' }
+}
+
+// The puck against a loose mallet, which it knocks as well as bounces off (Jay, 2026-12-03): two
+// bodies, the mallet PADDLE_MASS_RATIO times the puck's mass. Overlapping, they're pushed apart along
+// the line between their centers, each by its share of the overlap (the lighter puck more), and if
+// they're closing, an impulse along that line with PADDLE_COLLISION_RESTITUTION moves both, keeping
+// their momentum. The mallet is then kept in its own half. A held mallet is a hand's and doesn't
+// move: see applyPaddleCollision.
+export function collidePuckWithFreePaddle(puck: PuckState, paddle: PaddleState, board: BoardLayout, player: Player, massRatio: number = PADDLE_MASS_RATIO, restitution: number = PADDLE_COLLISION_RESTITUTION): { puck: PuckState; paddle: PaddleState } {
+  const minDistance = board.puckRadius + board.paddleRadius
+  const dx = puck.x - paddle.x
+  const dy = puck.y - paddle.y
+  const distance = Math.hypot(dx, dy)
+  if (distance >= minDistance) return { puck, paddle }
+
+  const nx = distance < 0.001 ? 0 : dx / distance
+  const ny = distance < 0.001 ? -1 : dy / distance
+  const puckShare = massRatio / (massRatio + 1)
+  const paddleShare = 1 / (massRatio + 1)
+  const overlap = minDistance - distance
+  let nextPuck: PuckState = { ...puck, x: puck.x + nx * overlap * puckShare, y: puck.y + ny * overlap * puckShare }
+  let nextPaddle: PaddleState = { ...paddle, x: paddle.x - nx * overlap * paddleShare, y: paddle.y - ny * overlap * paddleShare }
+
+  // The puck's speed toward the mallet along the line between them: negative when closing.
+  const closing = (puck.vx - paddle.vx) * nx + (puck.vy - paddle.vy) * ny
+  if (closing < 0) {
+    const impulse = (-(1 + restitution) * closing) / (1 + 1 / massRatio)
+    nextPuck = { ...nextPuck, vx: puck.vx + nx * impulse, vy: puck.vy + ny * impulse }
+    const kicked = clampPaddleSpeed(paddle.vx - (nx * impulse) / massRatio, paddle.vy - (ny * impulse) / massRatio)
+    nextPaddle = { ...nextPaddle, vx: kicked.vx, vy: kicked.vy }
+  }
+
+  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, board.paddleRadius)
+  nextPaddle = { ...nextPaddle, x: Math.min(maxX, Math.max(minX, nextPaddle.x)), y: Math.min(maxY, Math.max(minY, nextPaddle.y)), grip: 'free' }
+  return { puck: nextPuck, paddle: nextPaddle }
 }

@@ -109,8 +109,32 @@ export const MAX_PADDLE_SPEED = 26
 // like just another wall.
 export const PADDLE_COLLISION_RESTITUTION = 0.85
 
-// Brief pause after a goal before the puck (and both paddles) reset to center for the next serve
-// - real air hockey re-serves fast, no faceoff ceremony.
+// ─── A mallet let go of (Jay, 2026-12-03) ────────────────────────────────────
+// "On an actual table, the paddles continue to drift after letting go", and the puck knocks a loose
+// one; and a finger put down calls the mallet back to it rather than it teleporting there. All
+// first guesses, to tune by feel on a device.
+
+// How fast a mallet races to a finger put down away from it, in px per 60 Hz frame: across a phone's
+// half (about 400 pt) in about a sixth of a second. It can hit the puck on the way, at no more than
+// MAX_PADDLE_SPEED. Once it reaches the finger it follows exactly.
+export const PADDLE_RECALL_SPEED = 40
+
+// A loose mallet's speed kept per 60 Hz frame (FRICTION_LEVELS' convention): more drag than the
+// puck's, so a fling at MAX_PADDLE_SPEED slides about 650 px, bouncing in its own half, and a
+// nudge a few px.
+export const PADDLE_FRICTION = 0.96
+
+// How much of its speed a loose mallet keeps off a rink wall or the center line.
+export const PADDLE_WALL_RESTITUTION = 0.5
+
+// A mallet's mass, in pucks: a puck knocks a loose one back at a little under half its own speed
+// along the hit, and bounces off at about two fifths. A held mallet is a hand's: the puck can't
+// move it.
+export const PADDLE_MASS_RATIO = 3
+
+// Brief pause after a goal before the puck is served again, at the scored-on player's faceoff zone;
+// the mallets stay where they are (see GOAL_SERVE) - real air hockey re-serves fast, no faceoff
+// ceremony.
 export const GOAL_SERVE_PAUSE_MS = 900
 
 // Threshold (in CSS px) above which web is treated as "desktop" rather than phone-shaped - the

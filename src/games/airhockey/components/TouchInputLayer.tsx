@@ -26,6 +26,9 @@ export interface TouchInputLayerProps {
   rotationDeg: 0 | 90 | -90
   // Called with LOCAL (board-space) coordinates.
   onPaddleTarget: (player: Player, x: number, y: number) => void
+  // Called as a finger lifts (or its touch is cancelled), with its velocity in LOCAL px per second:
+  // the mallet slides on with it (useGameState's releasePaddle).
+  onPaddleRelease: (player: Player, vx: number, vy: number) => void
 }
 
 // Converts a real screen-space touch position back into local board coordinates by hand, using
@@ -70,16 +73,24 @@ function screenToLocal(absX: number, absY: number, screenCenterX: number, screen
 // recognizer claimed which pointer on a single shared view, and lost one or both. Two separate
 // native views/recognizers have nothing left to race - each only ever sees the pointer that
 // landed on it.
-export default function TouchInputLayer({ humanPlayers, enabled, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg, onPaddleTarget }: TouchInputLayerProps) {
+// A velocity on the screen (px per second), turned into the board's local space: screenToLocal's
+// rotation without its offsets.
+function screenToLocalVector(vx: number, vy: number, rotationDeg: 0 | 90 | -90): { x: number; y: number } {
+  if (rotationDeg === 90) return { x: vy, y: -vx }
+  if (rotationDeg === -90) return { x: -vy, y: vx }
+  return { x: vx, y: vy }
+}
+
+export default function TouchInputLayer({ humanPlayers, enabled, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg, onPaddleTarget, onPaddleRelease }: TouchInputLayerProps) {
   const solo = humanPlayers.length === 1
 
   // Everything the gesture callbacks need, kept in a ref rather than closed over directly, so the
   // callbacks - and therefore the Gesture objects built from them below - stay referentially
   // stable across renders. See LightCycles' own TouchInputLayer for the original repro of what
   // goes wrong (dropped touches) when a Gesture object is rebuilt on every layout/state tick.
-  const latestRef = useRef({ onPaddleTarget, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg })
+  const latestRef = useRef({ onPaddleTarget, onPaddleRelease, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg })
   useEffect(() => {
-    latestRef.current = { onPaddleTarget, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg }
+    latestRef.current = { onPaddleTarget, onPaddleRelease, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg }
   })
 
   const handleTouch = useCallback((player: Player, absX: number, absY: number) => {
@@ -92,6 +103,12 @@ export default function TouchInputLayer({ humanPlayers, enabled, localWidth, loc
   // directly: native code holds a scheduleOnRN target for as long as the gesture's cached worklet lives, which would pin this
   // component in memory forever.
   const touchKey = useWorkletCallback(handleTouch)
+  const handleRelease = useCallback((player: Player, vx: number, vy: number) => {
+    const { onPaddleRelease, rotationDeg } = latestRef.current
+    const local = screenToLocalVector(vx, vy, rotationDeg)
+    onPaddleRelease(player, local.x, local.y)
+  }, [])
+  const releaseKey = useWorkletCallback(handleRelease)
 
   const makePlayerGesture = useCallback(
     (player: Player) =>
@@ -105,8 +122,13 @@ export default function TouchInputLayer({ humanPlayers, enabled, localWidth, loc
         })
         .onUpdate((e) => {
           scheduleOnRN(callWorkletCallback, touchKey, player, e.absoluteX, e.absoluteY)
+        })
+        // The finger's velocity as it lifts (the gesture handler's own, from its recent touch
+        // samples), for the mallet to slide on with. A cancelled touch reports none.
+        .onFinalize((e) => {
+          scheduleOnRN(callWorkletCallback, releaseKey, player, e.velocityX ?? 0, e.velocityY ?? 0)
         }),
-    [enabled, touchKey]
+    [enabled, touchKey, releaseKey]
   )
 
   const soloGesture = useMemo(() => (solo ? makePlayerGesture(humanPlayers[0]) : null), [solo, humanPlayers, makePlayerGesture])

@@ -155,7 +155,7 @@ export default function GameScreen() {
   useKeepAwake('game')
   const paused = settingsOpen || confirmVisible || backgroundPaused || guideCovering
 
-  const { state, live, onStep, drawn, setPaddleTarget, resetGame } = useGameState(board, scoreToWin, friction, paused)
+  const { state, live, onStep, drawn, setPaddleTarget, releasePaddle, resetGame } = useGameState(board, scoreToWin, friction, paused)
   const { phase, scores, lastScoredGoal, bounceCount, goalDoorHitCount, lastGoalDoorSide, puckInPlay } = state
   // The keyboard's baseline: where the paddles are now, not at the last render (see KeyboardInputLayer).
   const livePaddles = useCallback(() => live().paddles, [live])
@@ -333,7 +333,7 @@ export default function GameScreen() {
               testing needs their rotated screen footprint to correctly decide WHICH zone a touch
               landed on; only the resulting coordinate VALUE (screenToLocal, using
               screenCenterX/Y + rotationDeg below) needs the explicit, non-rotation-relative fix. */}
-          <TouchInputLayer humanPlayers={humanPlayers} enabled={!paused} localWidth={localSize.width} localHeight={localSize.height} screenCenterX={screenCenterX} screenCenterY={screenCenterY} rotationDeg={rotationDeg} onPaddleTarget={setPaddleTarget} />
+          <TouchInputLayer humanPlayers={humanPlayers} enabled={!paused} localWidth={localSize.width} localHeight={localSize.height} screenCenterX={screenCenterX} screenCenterY={screenCenterY} rotationDeg={rotationDeg} onPaddleTarget={setPaddleTarget} onPaddleRelease={releasePaddle} />
         </View>
       </View>
 

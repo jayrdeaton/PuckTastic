@@ -205,12 +205,19 @@ export function faceoffZoneRadius(board: BoardLayout): number {
 // TouchInputLayer's setPaddleTarget (a human's live drag) and aiOpponent's target selection - the
 // same clamp rule applies to both input sources, so it lives here once.
 export function clampToOwnHalf(x: number, y: number, board: BoardLayout, player: Player, radius: number): { x: number; y: number } {
-  const minX = board.x + radius
-  const maxX = board.x + board.width - radius
-  const minY = board.y + radius
-  const maxY = board.y + board.height - radius
-  const cx = Math.min(maxX, Math.max(minX, x))
-  let cy = Math.min(maxY, Math.max(minY, y))
-  cy = playerGoalSide(player) === 'bottom' ? Math.max(cy, board.centerY + radius) : Math.min(cy, board.centerY - radius)
-  return { x: cx, y: cy }
+  const { minX, maxX, minY, maxY } = ownHalfBounds(board, player, radius)
+  return { x: Math.min(maxX, Math.max(minX, x)), y: Math.min(maxY, Math.max(minY, y)) }
+}
+
+// Where the center of a circle of `radius` can be in `player`'s own half: inside the rink's walls and
+// short of the center line. A held mallet's target is clamped to it, and a loose mallet bounces off
+// its edges (see stepFreePaddle).
+export function ownHalfBounds(board: BoardLayout, player: Player, radius: number): { minX: number; maxX: number; minY: number; maxY: number } {
+  const bottom = playerGoalSide(player) === 'bottom'
+  return {
+    minX: board.x + radius,
+    maxX: board.x + board.width - radius,
+    minY: bottom ? board.centerY + radius : board.y + radius,
+    maxY: bottom ? board.y + board.height - radius : board.centerY - radius
+  }
 }

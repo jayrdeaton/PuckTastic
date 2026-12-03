@@ -1,6 +1,6 @@
-import { MAX_PADDLE_SPEED, PADDLE_COLLISION_RESTITUTION } from '@/games/airhockey/constants/game'
-import { BoardLayout } from '@/games/airhockey/types'
-import { applyPaddleCollision, clampPaddleSpeed, computePaddleVelocity, stepPhysics } from '@/games/airhockey/utils/physics'
+import { MAX_PADDLE_SPEED, PADDLE_COLLISION_RESTITUTION, PADDLE_MASS_RATIO } from '@/games/airhockey/constants/game'
+import { BoardLayout, PaddleState } from '@/games/airhockey/types'
+import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
 
 // A standard test board with no goalposts/obstacles - isolates wall/goal-line behavior from
 // goalpost deflection, same discipline BoxHockey's own physics.test.ts fixture uses.
@@ -322,5 +322,37 @@ describe('clampPaddleSpeed', () => {
     const speed = Math.hypot(clamped.vx, clamped.vy)
     expect(speed).toBeCloseTo(MAX_PADDLE_SPEED, 5)
     expect(clamped.vx / clamped.vy).toBeCloseTo(300 / 400, 5)
+  })
+})
+
+// A mallet let go of (Jay, 2026-12-03): it slides on its own, and the puck knocks it.
+describe('a loose mallet', () => {
+  const combined = board.puckRadius + board.paddleRadius
+  const y = board.centerY + 120
+
+  it('is knocked by a puck head on, the two keeping their momentum, the mallet at a little under half the puck’s speed', () => {
+    const { puck, paddle } = collidePuckWithFreePaddle({ x: 150, y: y - combined + 2, vx: 0, vy: 10 }, { x: 150, y, vx: 0, vy: 0 }, board, 1)
+    expect(puck.vy + PADDLE_MASS_RATIO * paddle.vy).toBeCloseTo(10, 5)
+    expect(paddle.vy).toBeCloseTo((10 * (1 + PADDLE_COLLISION_RESTITUTION)) / (1 + PADDLE_MASS_RATIO), 5)
+    expect(puck.vy).toBeLessThan(0)
+    expect(paddle.grip).toBe('free')
+    expect(Math.hypot(puck.x - paddle.x, puck.y - paddle.y)).toBeCloseTo(combined, 5)
+  })
+
+  it('isn’t touched by a puck that isn’t touching it, nor sped up by one moving away', () => {
+    const apart = collidePuckWithFreePaddle({ x: 150, y: y - combined - 1, vx: 0, vy: 10 }, { x: 150, y, vx: 0, vy: 0 }, board, 1)
+    expect(apart.paddle).toMatchObject({ vx: 0, vy: 0, y })
+    const leaving = collidePuckWithFreePaddle({ x: 150, y: y - combined + 2, vx: 0, vy: -10 }, { x: 150, y, vx: 0, vy: 0 }, board, 1)
+    expect(leaving.paddle.vy).toBe(0)
+    expect(leaving.puck.vy).toBe(-10)
+  })
+
+  it('slides, slowing, bounces off a wall, and comes to rest', () => {
+    let paddle: PaddleState = { x: board.x + board.width - board.paddleRadius - 5, y, vx: 8, vy: 0, grip: 'free' }
+    paddle = stepFreePaddle(paddle, board, 1, 1)
+    expect(paddle.x).toBeLessThanOrEqual(board.x + board.width - board.paddleRadius)
+    expect(paddle.vx).toBeLessThan(0)
+    for (let i = 0; i < 400; i++) paddle = stepFreePaddle(paddle, board, 1, 1)
+    expect(paddle).toMatchObject({ vx: 0, vy: 0 })
   })
 })
