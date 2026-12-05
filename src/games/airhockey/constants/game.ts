@@ -1,4 +1,4 @@
-import { FrictionLevel, PaddleSizeLevel, PuckSizeLevel } from '@/games/airhockey/types'
+import { PaddleSizeLevel, PuckSizeLevel } from '@/games/airhockey/types'
 
 // The rink's own constants are shared with Disc Hockey (src/shared/rink/constants.ts, 2026-12-03).
 export { DESKTOP_WEB_MIN_WIDTH, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, STOP_THRESHOLD, WALL_RESTITUTION, WALL_THICKNESS } from '@/shared/rink/constants'
@@ -7,14 +7,9 @@ export { DESKTOP_WEB_MIN_WIDTH, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDT
 export const MAX_SPEED = 22
 export const SCORE_TO_WIN = 5
 
-// Per-round puck deceleration tier (see FrictionLevel and stepPhysics in utils/physics.ts, where
-// frictionFactor = FRICTION_LEVELS[level] ** dt). Closer to 1 means less resistance, so the puck
-// glides farther between touches.
-export const FRICTION_LEVELS: Record<FrictionLevel, number> = {
-  low: 0.992,
-  medium: 0.986,
-  high: 0.976
-}
+// Per-round puck deceleration tier (see stepPhysics in utils/physics.ts, where frictionFactor =
+// FRICTION_LEVELS[level] ** dt): the hockeys' shared ice (src/shared/ice.ts, 2026-12-05).
+export { PUCK_FRICTION_LEVELS as FRICTION_LEVELS } from '@/shared/ice'
 
 // Puck radius, as a fraction of the board's SHORT (goal) edge - see PuckSizeLevel and
 // computeBoardLayout in utils/board.ts. Sized off the short edge specifically (not board.width
@@ -117,10 +112,10 @@ export const PADDLE_WALL_RESTITUTION = 0.5
 // move it.
 export const PADDLE_MASS_RATIO = 3
 
-// Brief pause after a goal before the puck is served again, at the scored-on player's faceoff zone;
-// the mallets stay where they are (see GOAL_SERVE) - real air hockey re-serves fast, no faceoff
-// ceremony.
-export const GOAL_SERVE_PAUSE_MS = 900
+// The pause after a goal before the puck is served again, at the scored-on player's faceoff zone;
+// the mallets stay where they are (see GOAL_SERVE). Every hockey's goal beat since 2026-12-05
+// (src/shared/matchTiming.ts; it was 900 here), so the shared celebration plays out.
+export { GOAL_PAUSE_MS as GOAL_SERVE_PAUSE_MS } from '@/shared/matchTiming'
 
 // Also the app's own theme identity: redux/store.ts feeds these straight into @rific/auto-paper as
 // the primary/secondary of its color triad (tertiary derived via getThirdColor) AND as

@@ -19,7 +19,7 @@ interface AITuning {
   // Fraction of MAX_PADDLE_SPEED the AI's own target-approach rate is capped at. This alone is
   // what produces believable reaction lag: a low-tier AI's target is computed just as promptly as
   // a high-tier one's, it just physically can't get there as fast - no setTimeout scheduling
-  // needed, unlike BoxHockey's randomAIThinkDelayMs.
+  // needed, unlike Box Hockey's and Disc Hockey's think delay (src/shared/cpuPlanner.ts' randomCpuThinkDelayMs).
   maxApproachSpeed: number
   // 0..1 - how strongly the AI eases back toward its own home position (centerPaddle) when the
   // puck isn't a threat, rather than snapping there instantly.

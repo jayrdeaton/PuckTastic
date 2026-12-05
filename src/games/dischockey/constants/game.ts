@@ -1,5 +1,4 @@
-import { DiscSizeLevel, EagerLevel, FrictionLevel, PuckSizeLevel } from '@/games/dischockey/types'
-import { STOP_THRESHOLD } from '@/shared/rink/constants'
+import { DiscSizeLevel, FrictionLevel, PuckSizeLevel } from '@/games/dischockey/types'
 
 // Disc Hockey's numbers (2026-12-03). All first guesses, to tune by feel on a device.
 
@@ -27,13 +26,15 @@ export const KNOCK_RESTITUTION = 0.85
 // How much of its speed a disc keeps off a wall, a post or the net (the puck's is the rink's own).
 export const DISC_WALL_RESTITUTION = 0.6
 
-// Speed kept per 60 Hz frame (the shared rink's convention), the puck's and the discs'. The discs
-// drag a little more than the puck.
-export const FRICTION_LEVELS: Record<FrictionLevel, number> = { low: 0.992, medium: 0.986, high: 0.976 }
-export const DISC_FRICTION_LEVELS: Record<FrictionLevel, number> = { low: 0.986, medium: 0.979, high: 0.968 }
+// Speed kept per 60 Hz frame (the shared rink's convention): the puck's is the hockeys' shared ice
+// (src/shared/ice.ts); the discs drag a little more than the puck. Slicker since 2026-12-05 (Jay:
+// "hockey, which is played on ice and is slick"): at every speed a full flick's disc glides about a
+// sixth farther than it did (on Medium 695 px, was 596), and the puck about a fifth.
+export { PUCK_FRICTION_LEVELS as FRICTION_LEVELS } from '@/shared/ice'
+export const DISC_FRICTION_LEVELS: Record<FrictionLevel, number> = { low: 0.988, medium: 0.982, high: 0.973 }
 // A steady drag on top (px per frame, per frame), so a slow slide stops crisply instead of creeping
 // for seconds: a turn ends when everything is still.
-export const SLIDE_DRAG = 0.025
+export const SLIDE_DRAG = 0.022
 
 // The fastest a flick sends a disc, and the fastest the puck goes (a full flick into a resting puck
 // sends it off faster than the disc), px per 60 Hz frame.
@@ -47,8 +48,10 @@ export const POCKET_DRIFT = 0.06
 export const POCKET_DRIFT_MAX_SPEED = 2.5
 
 // How slow everything must be (the fastest piece, px per frame) before the waiting side may flick
-// early (Box Hockey's INTERCEPT_SPEED_THRESHOLDS): 'low' is a full stop.
-export const EAGER_SPEED_THRESHOLDS: Record<EagerLevel, number> = { low: STOP_THRESHOLD, medium: 1.0, high: 2.5 }
+// early: Box Hockey's steal speeds, the hockeys' shared ice (src/shared/ice.ts). Once let in, the
+// waiting side stays in until it flicks or everything stops, even if a knock speeds a piece back up
+// past the line (the reducer's STEP).
+export { MID_SLIDE_SPEED_THRESHOLDS as EAGER_SPEED_THRESHOLDS } from '@/shared/ice'
 
 // A knock at least this hard (closing speed, px per frame) clacks.
 export const KNOCK_SOUND_MIN_IMPACT = 0.8
@@ -57,8 +60,9 @@ export const KNOCK_SOUND_MIN_IMPACT = 0.8
 // is, so a turn can't hang.
 export const MAX_SLIDE_FRAMES = 60 * 20
 
-// The beat after a goal before every disc goes back to formation.
-export const GOAL_PAUSE_MS = 1400
+// The beat after a goal before every disc goes back to formation: every hockey's since 2026-12-05
+// (src/shared/matchTiming.ts; it was 1400 here).
+export { GOAL_PAUSE_MS } from '@/shared/matchTiming'
 
 export const DEFAULT_P1_COLOR = '#f44336'
 export const DEFAULT_P2_COLOR = '#2196f3'

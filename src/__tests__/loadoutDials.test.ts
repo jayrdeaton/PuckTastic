@@ -56,3 +56,29 @@ describe("the loadouts' dials", () => {
     expect(disc.find((d) => d.id === 'puckSize')?.staticIcon).toBe(false)
   })
 })
+
+// Jay, 2026-12-05: with one person the options are a full-width list with titles and captions (hud's
+// OptionGroup, not compact), and 2 Player face to face keeps these dials. One description, drawn either
+// way, so the two forms can't drift apart.
+describe("the loadouts' two forms", () => {
+  const FILES = [BOX_HOCKEY, AIR_HOCKEY, PADDLE, DISC_HOCKEY]
+  const source = (file: string) => readFileSync(join(SRC, file), 'utf8')
+
+  it.each(FILES)('%s draws its dials in an OptionGroup in the form the shell hands it', (file) => {
+    expect(source(file)).toMatch(/<OptionGroup compact=\{compact\}/)
+    // Lifted over the seat buttons while a dial's menu is open (its list row's opens under the same id).
+    expect(source(file)).toMatch(/LOADOUT_SHARED_CONTROLS_IDS\.includes\(host\.openId\)/)
+  })
+
+  it.each(['games/boxhockey/useLoadout.tsx', 'games/airhockey/useLoadout.tsx', 'shared/paddleGame/usePaddleLoadout.tsx', 'games/dischockey/useLoadout.tsx'])("%s hands its options the shell's compact", (file) => {
+    expect(source(file)).toMatch(/\{ host, compact,[^}]*\}: LoadoutOptionsProps/)
+    expect(source(file)).toMatch(/compact=\{compact\}/)
+  })
+
+  it("titles only the second setting in a bundled Match rules menu, which the list's one row names in its caption", () => {
+    expect(source(BOX_HOCKEY)).toMatch(/id: 'scoreToWin', options/)
+    expect(source(BOX_HOCKEY)).toMatch(/id: 'tipoffMode', title: 'Tip-off'/)
+    expect(source(DISC_HOCKEY)).toMatch(/id: 'scoreToWin', options/)
+    expect(source(DISC_HOCKEY)).toMatch(/id: 'shotClock', title: 'Shot clock'/)
+  })
+})

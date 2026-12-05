@@ -13,8 +13,19 @@ const COIN_FLIP_GROW_UP_MS = 400
 const COIN_FLIP_GROW_HOLD_MS = 200
 const COIN_FLIP_GROW_DOWN_MS = Math.max(0, COIN_FLIP_SPIN_MS + COIN_FLIP_HOLD_MS - COIN_FLIP_GROW_UP_MS - COIN_FLIP_GROW_HOLD_MS)
 
+// The invite (2026-12-05, Jay: the coin "needs a pulse or something to indicate that it needs to be
+// pressed"): the coin swells and eases back, its white ring brightening with it, while a ripple
+// spreads from its edge and fades, over and over until the tap. Until then a 2 pt ring in the
+// rink's own color breathed on the coin's black edge, which in light mode didn't show at all.
+const INVITE_PULSE_MS = 700
+const INVITE_PULSE_SWELL = 0.08
+const INVITE_RING_WIDTH = 2.5
+const INVITE_RIPPLE_MS = 1400
+const INVITE_RIPPLE_REACH = 0.9
+const INVITE_RIPPLE_OPACITY = 0.7
+
 export interface CoinFlipProps {
-  // Waiting for the tap that flips it: the invite ring breathes.
+  // Waiting for the tap that flips it: the invite pulses and ripples.
   awaitingTap: boolean
   // The tap landed: the ceremony plays (from the moment this turns true).
   playing: boolean
@@ -26,20 +37,26 @@ export interface CoinFlipProps {
   puckRadius: number
   p1Color: string
   p2Color: string
-  // The invite ring's color (the rink's structure, black or white by appearance).
+  // The invite ripple's color (the rink's structure, black or white by appearance).
   wallColor: string
 }
 
 // Skia nodes, for inside a board's canvas, drawn over everything else while it plays.
 export function CoinFlip({ awaitingTap, playing, winner, center, landing, puckRadius, p1Color, p2Color, wallColor }: CoinFlipProps) {
-  const invitePulse = useSharedValue(0.2)
+  // 0 to 1 and back (the swell), and 0 to 1 over and over (the ripple).
+  const invitePulse = useSharedValue(0)
+  const inviteRipple = useSharedValue(0)
   useEffect(() => {
     if (awaitingTap) {
-      invitePulse.value = 0.2
-      invitePulse.value = withRepeat(withTiming(0.6, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true)
+      invitePulse.value = 0
+      invitePulse.value = withRepeat(withTiming(1, { duration: INVITE_PULSE_MS, easing: Easing.inOut(Easing.sin) }), -1, true)
+      inviteRipple.value = 0
+      inviteRipple.value = withRepeat(withTiming(1, { duration: INVITE_RIPPLE_MS, easing: Easing.out(Easing.quad) }), -1, false)
     } else {
       cancelAnimation(invitePulse)
-      invitePulse.value = 0.2
+      cancelAnimation(inviteRipple)
+      invitePulse.value = 0
+      inviteRipple.value = 0
     }
   }, [awaitingTap]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -83,15 +100,29 @@ export function CoinFlip({ awaitingTap, playing, winner, center, landing, puckRa
   const origin = useDerivedValue(() => vec(cx.value, cy.value))
   const transform = useDerivedValue(() => [{ scaleX: scaleX.value }])
 
+  // The invite, at the coin's resting size and spot: at most INVITE_PULSE_SWELL bigger, so the tap
+  // hands off to the spin (which swells it anyway) with no jump to speak of.
+  const inviteR = useDerivedValue(() => r.value * (1 + INVITE_PULSE_SWELL * invitePulse.value))
+  const inviteRingOpacity = useDerivedValue(() => 0.6 + 0.4 * invitePulse.value)
+  // The ring just inside the edge, so all of it shows on the black (on a light rink, half of a ring
+  // on the edge is white on white).
+  const inviteRingR = useDerivedValue(() => inviteR.value - INVITE_RING_WIDTH / 2)
+  const rippleR = useDerivedValue(() => inviteR.value * (1 + INVITE_RIPPLE_REACH * inviteRipple.value))
+  const rippleOpacity = useDerivedValue(() => INVITE_RIPPLE_OPACITY * (1 - inviteRipple.value))
+
   return (
     <>
-      {/* The invite: a solid black disc (so the rink's lines don't show through) under a breathing
-          ring, the coin's own size and spot, so the tap hands off to the spin with no jump. */}
+      {/* The invite: a ripple in the rink's own color (black on light, white on dark) spreading from
+          under a solid black coin (so the rink's lines don't show through) with the puck's white
+          ring, swelling and brightening. */}
       {awaitingTap && (
         <Group>
-          <Circle cx={cx} cy={cy} r={r} color='#000000' />
-          <Group opacity={invitePulse}>
-            <Circle cx={cx} cy={cy} r={r} style='stroke' strokeWidth={2} color={wallColor} />
+          <Group opacity={rippleOpacity}>
+            <Circle cx={cx} cy={cy} r={rippleR} style='stroke' strokeWidth={3} color={wallColor} />
+          </Group>
+          <Circle cx={cx} cy={cy} r={inviteR} color='#000000' />
+          <Group opacity={inviteRingOpacity}>
+            <Circle cx={cx} cy={cy} r={inviteRingR} style='stroke' strokeWidth={INVITE_RING_WIDTH} color='#FFFFFF' />
           </Group>
         </Group>
       )}

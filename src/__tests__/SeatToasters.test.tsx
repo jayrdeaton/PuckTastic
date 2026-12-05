@@ -29,6 +29,9 @@ beforeEach(() => {
 })
 
 const { height: H, width: W } = Dimensions.get('window')
+// Where the halves meet: a board's center, off the window's middle (a board sits inside the safe area, so its center line is below it).
+const FACE_SPLIT = { x: W / 2, y: H / 2 + 14 }
+const SIDE_SPLIT = { x: W / 2 - 20, y: H / 2 }
 const frame = (stack: string) => {
   const { height, left, top, transform, width } = Object.assign({}, ...[screen.getByTestId(`${stack}-frame`).props.style].flat())
   return { height, left, rotate: transform[0].rotate, top, width }
@@ -36,33 +39,35 @@ const frame = (stack: string) => {
 const insetsIn = (stack: string) => JSON.parse(within(screen.getByTestId(`${stack}-frame`)).getByTestId(`${stack}-insets`).props.children)
 
 describe('SeatToasters', () => {
-  it('puts each seat at its own end face to face, seat 2 turned across the table', async () => {
+  it("puts each seat at its own end face to face, seat 2 turned across the table, the halves meeting on the board's center line", async () => {
     await render(
       <SeatToasters
+        split={FACE_SPLIT}
         spots={{
           1: { rotation: 0, zone: 'bottom' },
           2: { rotation: 180, zone: 'top' }
         }}
       />
     )
-    expect(frame('seat-1')).toEqual({ height: H / 2, left: 0, rotate: '0deg', top: H / 2, width: W })
-    expect(frame('seat-2')).toEqual({ height: H / 2, left: 0, rotate: '180deg', top: 0, width: W })
+    expect(frame('seat-1')).toEqual({ height: H / 2 - 14, left: 0, rotate: '0deg', top: H / 2 + 14, width: W })
+    expect(frame('seat-2')).toEqual({ height: H / 2 + 14, left: 0, rotate: '180deg', top: 0, width: W })
     // Each stack sits at its own edge of the screen, clear of what's there, with nothing kept back at the halves' shared edge.
     expect(insetsIn('seat-1')).toEqual({ bottom: 34, left: 0, right: 0, top: 0 })
     expect(insetsIn('seat-2')).toEqual({ bottom: 47, left: 0, right: 0, top: 0 })
   })
 
-  it('gives players side by side a stack each on their own half', async () => {
+  it("gives players side by side a stack each on their own half, meeting on the board's center line", async () => {
     await render(
       <SeatToasters
+        split={SIDE_SPLIT}
         spots={{
           1: { rotation: 0, zone: 'left' },
           2: { rotation: 0, zone: 'right' }
         }}
       />
     )
-    expect(frame('seat-1')).toEqual({ height: H, left: 0, rotate: '0deg', top: 0, width: W / 2 })
-    expect(frame('seat-2')).toEqual({ height: H, left: W / 2, rotate: '0deg', top: 0, width: W / 2 })
+    expect(frame('seat-1')).toEqual({ height: H, left: 0, rotate: '0deg', top: 0, width: W / 2 - 20 })
+    expect(frame('seat-2')).toEqual({ height: H, left: W / 2 - 20, rotate: '0deg', top: 0, width: W / 2 + 20 })
     expect(insetsIn('seat-1')).toEqual({ bottom: 34, left: 0, right: 0, top: 47 })
     expect(insetsIn('seat-2')).toEqual({ bottom: 34, left: 0, right: 0, top: 47 })
   })
@@ -70,6 +75,7 @@ describe('SeatToasters', () => {
   it('lets touches through the frame', async () => {
     await render(
       <SeatToasters
+        split={FACE_SPLIT}
         spots={{
           1: { rotation: 0, zone: 'bottom' },
           2: { rotation: 180, zone: 'top' }
@@ -82,6 +88,7 @@ describe('SeatToasters', () => {
   it("keeps the main Toaster's controls off and the keyboard lift off", async () => {
     await render(
       <SeatToasters
+        split={FACE_SPLIT}
         spots={{
           1: { rotation: 0, zone: 'bottom' },
           2: { rotation: 180, zone: 'top' }

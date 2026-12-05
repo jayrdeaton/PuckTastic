@@ -9,7 +9,7 @@ interface GuideStepsInput {
   // A touch screen (swipe) or a computer (drag with the mouse).
   touch: boolean
   scoreToWin: number
-  // Whether the waiting side may flick before everything stops (the loadout's Eager play).
+  // Whether the waiting side may flick before everything stops (the loadout's Slap shot).
   eager: EagerLevel
   // Seconds a person has to flick on their turn, 0 for no shot clock.
   shotClock: number
@@ -20,6 +20,7 @@ interface GuideStepsInput {
 function turnsBody(eager: EagerLevel, shotClock: number): string {
   const first = shotClock > 0 ? `Flick within ${shotClock} seconds or your turn passes.` : 'Your discs glow on your turn.'
   if (eager === 'low') return `${first} Once everything stops, the other side goes.`
+  if (eager === 'high') return `${first} The other side may flick back right away.`
   return `${first} ${shotClock > 0 ? 'Once it slows' : 'Once things slow down'}, the other side may go.`
 }
 
@@ -27,7 +28,7 @@ function turnsBody(eager: EagerLevel, shotClock: number): string {
 // end. What a first-time player can't work out alone: you flick one of your own discs, not the puck
 // (TouchInputLayer picks the nearest of the side that may move, and the swipe as it lifts sends it:
 // flickVelocity); turns pass when everything stops, the moving side's discs ringed (the board's turn
-// cue), or sooner with Eager play, and with a shot clock a turn not taken in time passes; own goals count; and the coin flip, waiting for a tap at center
+// cue), or sooner with Slap shot, and with a shot clock a turn not taken in time passes; own goals count; and the coin flip, waiting for a tap at center
 // ice, decides who starts. Copy rules (Jay, 2026-09-24): Title Case titles, bodies of 90 characters
 // or less, no em dashes or questions, every sentence true for whoever can see it.
 export function getGuideSteps({ touch, scoreToWin, eager, shotClock }: GuideStepsInput): GuideStep[] {

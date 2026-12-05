@@ -14,10 +14,10 @@ import type { PersistedState } from 'redux-persist'
 
 const OLD_KEY = 'boxhockey:root'
 
-// What 1.0's Box Hockey settings held that is the pack's now: Edge Guard (appSettings) and the last
-// mode picked on 1.0's Home (seat 2, opponent). Each seat's shot style is per player now
-// (boxhockeyControls). Lock Orientation and its angle are dropped: the pack has no such setting since
-// @tastic/shell 0.5.
+// What 1.0's Box Hockey settings held that is the pack's now: Edge Guard (appSettings). Each seat's shot
+// style is per player now (boxhockeyControls). Lock Orientation and its angle are dropped: the pack has
+// no such setting since @tastic/shell 0.5. So is the last mode picked on 1.0's Home: every launch opens
+// with the CPU in seat 2 since @tastic/shell 0.29 (Jay, 2026-12-05), so a 2 Player pick wouldn't last.
 interface OneZeroSettings {
   gameMode?: 'twoPlayer' | 'vsCpu'
   lockOrientation?: boolean
@@ -56,12 +56,11 @@ export function importBoxHockey1(saved: Record<string, unknown>): Record<string,
   const selection = { 1: null, 2: null, ...(saved.profileSelection as Partial<Record<Seat, string | null>> | undefined) }
   const player = (seat: Seat) => seatPlayerKey(selection, seat)
   if (settings) {
-    const { gameMode, lockOrientation: _lockOrientation, lockedRotation: _lockedRotation, deferBottomEdgeGestures, controlScheme: _controlScheme, ...match } = settings
+    const { gameMode: _gameMode, lockOrientation: _lockOrientation, lockedRotation: _lockedRotation, deferBottomEdgeGestures, controlScheme: _controlScheme, ...match } = settings
     // 1.0 had one setup for everyone, last set up from seat 1, so it's seat 1's player's own now
     // (the guest, or the profile 1.0 had in seat 1, who loads it). Anyone else starts on the defaults.
     imported.boxhockeySettings = { [player(1)]: match }
     imported.appSettings = { deferBottomEdgeGestures: deferBottomEdgeGestures ?? false }
-    imported.opponent = { seatTwo: gameMode === 'twoPlayer' ? 'person' : 'cpu' }
   }
 
   // Each seat's shot style goes to the player in it. A profile's own pick (1.0's profileExtensions,

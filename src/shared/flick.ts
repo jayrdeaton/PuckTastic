@@ -13,6 +13,12 @@ export const MIN_FLICK_VELOCITY = 180
 // too weak to count. 28 rather than the original 12, which was too tight a target to cancel a shot
 // reliably.
 export const MIN_SHOOT_DRAG = 28
+// A flick has to be a short, decisive gesture: real box hockey doesn't let you "guide" the puck by
+// holding the stick against it. A flick still held this long after touch-down fires right then with
+// the peak speed it already reached and the drag so far, as if let go; a real release before this
+// always wins. It should never read as the shot being refused, only as the swipe's own early energy
+// having fired (Box Hockey's, Disc Hockey's too since 2026-12-05). Not yet tuned by feel.
+export const MAX_FLICK_GESTURE_MS = 200
 
 // Whether a flick of `dist` px at `speed` points per second counts as a shot.
 export function passesFlickShotGate(dist: number, speed: number): boolean {

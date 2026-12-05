@@ -2,12 +2,14 @@ import { MAX_DISC_SPEED } from '@/games/dischockey/constants/game'
 import { AiDifficulty, BoardLayout, Body, Player } from '@/games/dischockey/types'
 import { discsOf, formationSpot, goalLine } from '@/games/dischockey/utils/board'
 import { stepTable, TableFriction, TableState } from '@/games/dischockey/utils/physics'
+import { createSlicedPlanner, ShotPlanner } from '@/shared/cpuPlanner'
 
 // The CPU (2026-12-03): Box Hockey's simulate-and-pick. It tries flicks of each of its discs (aimed to
 // send the puck at the other goal, straight at the puck, and a few at random), plays each out with the
 // real physics until everything stops or a goal, and keeps the one that leaves it best off. Worked a
-// slice at a time (createShotPlanner's work), since each flick plays out hundreds of frames of seven
-// bodies.
+// slice at a time by the hockeys' shared planner (src/shared/cpuPlanner.ts, since 2026-12-05), which
+// looks at the clock every few frames inside a flick's playout, since each flick plays out hundreds of
+// frames of seven bodies. Its "thinking" pause is the shared CPU_THINK_MS too.
 
 export interface PlannedFlick {
   disc: number
@@ -29,19 +31,12 @@ interface DifficultyProfile {
   powerNoise: number
   // Picks at random among this many of the best flicks.
   pickAmong: number
-  // How long the CPU looks at the table before it flicks, at least (ms, either end).
-  thinkMs: [number, number]
 }
 
 const PROFILES: Record<AiDifficulty, DifficultyProfile> = {
-  easy: { targets: [0], powers: [0.6, 0.9], randomPerDisc: 2, simFrames: 240, angleNoise: 0.1, powerNoise: 0.15, pickAmong: 4, thinkMs: [700, 1100] },
-  medium: { targets: [-0.45, 0, 0.45], powers: [0.55, 0.8, 1], randomPerDisc: 3, simFrames: 420, angleNoise: 0.035, powerNoise: 0.08, pickAmong: 2, thinkMs: [550, 900] },
-  hard: { targets: [-0.6, -0.3, 0, 0.3, 0.6], powers: [0.45, 0.65, 0.85, 1], randomPerDisc: 4, simFrames: 600, angleNoise: 0.01, powerNoise: 0.03, pickAmong: 1, thinkMs: [400, 700] }
-}
-
-export function thinkDelayMs(difficulty: AiDifficulty, rand: () => number = Math.random): number {
-  const [min, max] = PROFILES[difficulty].thinkMs
-  return min + rand() * (max - min)
+  easy: { targets: [0], powers: [0.6, 0.9], randomPerDisc: 2, simFrames: 240, angleNoise: 0.1, powerNoise: 0.15, pickAmong: 4 },
+  medium: { targets: [-0.45, 0, 0.45], powers: [0.55, 0.8, 1], randomPerDisc: 3, simFrames: 420, angleNoise: 0.035, powerNoise: 0.08, pickAmong: 2 },
+  hard: { targets: [-0.6, -0.3, 0, 0.3, 0.6], powers: [0.45, 0.65, 0.85, 1], randomPerDisc: 4, simFrames: 600, angleNoise: 0.01, powerNoise: 0.03, pickAmong: 1 }
 }
 
 function flickToward(from: { x: number; y: number }, to: { x: number; y: number }, speed: number): { vx: number; vy: number } | null {
@@ -118,50 +113,52 @@ export function scoreOutcome(end: TableState, scored: 1 | 2 | null, board: Board
   return score
 }
 
-export function playOut(start: TableState, flick: PlannedFlick, board: BoardLayout, friction: TableFriction, frames: number): { end: TableState; scored: 1 | 2 | null } {
+interface FlickOutcome {
+  end: TableState
+  scored: 1 | 2 | null
+}
+
+// Plays `flick` out from `start` a frame a call: how it ended once a goal is scored, everything is at
+// rest or `frames` have passed, null until then.
+function startPlayOut(start: TableState, flick: PlannedFlick, board: BoardLayout, friction: TableFriction, frames: number): () => FlickOutcome | null {
   const discs = start.discs.slice()
   discs[flick.disc] = { ...discs[flick.disc], vx: flick.vx, vy: flick.vy }
   let state: TableState = { puck: start.puck, discs }
-  for (let i = 0; i < frames; i++) {
+  let frame = 0
+  return () => {
     const result = stepTable(state, board, 1, friction)
     state = { puck: result.puck, discs: result.discs }
+    frame++
     if (result.scored !== null) return { end: state, scored: result.scored }
-    if (result.atRest) break
+    if (result.atRest || frame >= frames) return { end: state, scored: null }
+    return null
   }
-  return { end: state, scored: null }
 }
 
-export interface ShotPlanner {
-  // Plays out flicks for up to `budgetMs`; true once every flick has been tried.
-  work: (budgetMs: number) => boolean
-  // The chosen flick, with the difficulty's noise.
-  result: () => PlannedFlick
+// A flick played out to the end, all at once.
+export function playOut(start: TableState, flick: PlannedFlick, board: BoardLayout, friction: TableFriction, frames: number): FlickOutcome {
+  const step = startPlayOut(start, flick, board, friction, frames)
+  let outcome: FlickOutcome | null = null
+  while (outcome === null) outcome = step()
+  return outcome
 }
 
-export function createShotPlanner(start: TableState, board: BoardLayout, player: Player, difficulty: AiDifficulty, friction: TableFriction, rand: () => number = Math.random, now: () => number = Date.now): ShotPlanner {
+// `rand` draws the random flicks as the plan starts and the pick and its noise at the end; `now` is
+// the planner's clock (a test's own, to slice by steps rather than time).
+export function createShotPlanner(start: TableState, board: BoardLayout, player: Player, difficulty: AiDifficulty, friction: TableFriction, rand: () => number = Math.random, now?: () => number): ShotPlanner<PlannedFlick> {
   const profile = PROFILES[difficulty]
-  const flicks = candidateFlicks(start, board, player, profile, rand)
-  const scored: { flick: PlannedFlick; score: number }[] = []
-  let next = 0
-  return {
-    work(budgetMs) {
-      const until = now() + budgetMs
-      while (next < flicks.length) {
-        const flick = flicks[next++]
-        const { end, scored: goal } = playOut(start, flick, board, friction, profile.simFrames)
-        scored.push({ flick, score: scoreOutcome(end, goal, board, player) })
-        if (now() >= until) break
-      }
-      return next >= flicks.length
-    },
-    result() {
-      const ranked = scored.slice().sort((a, b) => b.score - a.score)
+  return createSlicedPlanner({
+    candidates: candidateFlicks(start, board, player, profile, rand),
+    playOut: (flick: PlannedFlick) => startPlayOut(start, flick, board, friction, profile.simFrames),
+    score: (_flick: PlannedFlick, { end, scored }: FlickOutcome) => scoreOutcome(end, scored, board, player),
+    choose: (ranked) => {
       // A sure goal is always taken; otherwise pick among the best few.
       const pool = ranked[0] && ranked[0].score >= 100000 ? ranked.slice(0, 1) : ranked.slice(0, profile.pickAmong)
-      const chosen = pool[Math.floor(rand() * pool.length)]?.flick ?? { disc: discsOf(player)[1], vx: 0, vy: player === 1 ? -MAX_DISC_SPEED * 0.6 : MAX_DISC_SPEED * 0.6 }
+      const chosen = pool[Math.floor(rand() * pool.length)]?.candidate ?? { disc: discsOf(player)[1], vx: 0, vy: player === 1 ? -MAX_DISC_SPEED * 0.6 : MAX_DISC_SPEED * 0.6 }
       const angle = Math.atan2(chosen.vy, chosen.vx) + (rand() * 2 - 1) * profile.angleNoise
       const speed = Math.min(MAX_DISC_SPEED, Math.hypot(chosen.vx, chosen.vy) * (1 + (rand() * 2 - 1) * profile.powerNoise))
       return { disc: chosen.disc, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed }
-    }
-  }
+    },
+    now
+  })
 }

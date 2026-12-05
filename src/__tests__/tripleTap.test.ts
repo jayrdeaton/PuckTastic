@@ -88,6 +88,7 @@ describe('tripleTap reducer sequencing', () => {
       lastWellPolarity: null,
       goalDoorHitCount: 0,
       lastGoalDoorSide: null,
+      pocketDoorHit: null,
       faceoff: null,
       faceoffRound: 0,
       tripleTap,
@@ -202,7 +203,7 @@ function driveTripleTapFuzzRun(totalDraws: number, seed: number): { draws: numbe
   let misses = 0
 
   while (draws < totalDraws) {
-    let state = reducer({ phase: 'idle', currentPlayer: 1, scores: [0, 0], puck: { x: 0, y: 0, vx: 0, vy: 0 }, aim: null, interceptAim: null, pendingShot: null, bounceCount: 0, lastScoredGoal: null, wellEnterCount: 0, lastWellPolarity: null, goalDoorHitCount: 0, lastGoalDoorSide: null, faceoff: null, faceoffRound: 0, tripleTap: null, tripleTapRound: 0 }, { type: 'RESET', board, coinFlipWinner: 1, zoneIndex: 0, faceoffZones: [0, 1], faceoffReadyGuess: [0, 1] })
+    let state = reducer({ phase: 'idle', currentPlayer: 1, scores: [0, 0], puck: { x: 0, y: 0, vx: 0, vy: 0 }, aim: null, interceptAim: null, pendingShot: null, bounceCount: 0, lastScoredGoal: null, wellEnterCount: 0, lastWellPolarity: null, goalDoorHitCount: 0, lastGoalDoorSide: null, pocketDoorHit: null, faceoff: null, faceoffRound: 0, tripleTap: null, tripleTapRound: 0 }, { type: 'RESET', board, coinFlipWinner: 1, zoneIndex: 0, faceoffZones: [0, 1], faceoffReadyGuess: [0, 1] })
     if (state.phase !== 'tripleTap') throw new Error(`expected 'tripleTap' after RESET, got '${state.phase}'`)
 
     // Taps in step, either player first on each beat.

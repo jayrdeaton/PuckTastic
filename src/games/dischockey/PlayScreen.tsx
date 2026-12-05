@@ -1,14 +1,13 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { useKeepAwake } from '@rific/core'
-import { Button, useVibration } from '@rific/feedback-press'
+import { useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
-import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { useBackgroundPause } from '@tastic/core'
-import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
-import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles } from '@tastic/shell'
+import { MONO_FONT, useQuitConfirmation } from '@tastic/hud'
+import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering } from '@tastic/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { Icon, Text } from 'react-native-paper'
+import { Text } from 'react-native-paper'
 import { useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch } from 'react-redux'
@@ -27,16 +26,14 @@ import { computeBoardLayout, computeLocalContainerSize, discOwner } from '@/game
 import { COIN_FLIP_TOTAL_MS } from '@/shared/coinFlipTiming'
 import { seatToastSpots } from '@/shared/faceToFaceSeatSpots'
 import { flickVelocity } from '@/shared/flick'
-import { ConfirmDialog, MatchChips, SettingsDialog } from '@/shared/matchChrome'
+import { MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
+import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
 import { DESKTOP_WEB_MIN_WIDTH } from '@/shared/rink/constants'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
 import { useGameSound } from '@/shared/useGameSound'
-import { SEAT_TOAST_STACKS, useUnlockToasts } from '@/shared/useUnlockToasts'
-
-const SEATS: readonly Player[] = [1, 2]
-const SOLO_SEATS: readonly Player[] = [1]
+import { useMatchFeedback } from '@/shared/useMatchFeedback'
 
 // Disc Hockey's match (2026-12-03): the rink always runs top to bottom, face to face (as Box
 // Hockey's board), player 1 at the bottom. Turns pass by themselves, so nobody fights for the screen:
@@ -45,9 +42,7 @@ export default function GameScreen() {
   const { mode, settings: roundSettings } = useActiveRound('dischockey', DEFAULT_SETTINGS)
   const dispatch = useDispatch<Dispatch<Action>>()
   const { recordMatchOutcome } = useGameStats()
-  const { profiles, lastSelected } = useProfiles()
   const { clear: clearToasts } = useToast()
-  const showUnlockToasts = useUnlockToasts()
   const { scoreToWin, aiDifficulty } = roundSettings
   const aiPlayer: Player | null = mode === 'vsCpu' ? 2 : null
   const gameMode: GameMode = mode === 'twoPlayer' ? 'twoPlayer' : 'vsCpu'
@@ -98,18 +93,43 @@ export default function GameScreen() {
   }, [mover, paused, moverShared])
   const aim = useSharedValue([0, 0, 0, 0, 0, 0])
 
+  // ─── Sounds and haptics ────────────────────────────────────────────────────
+  // Every hockey's (src/shared/useMatchFeedback.ts): a wall bounce, a goal, and at game over the win
+  // fanfare, the match recorded and its unlocks toasted. Disc Hockey adds its knocks and Box Hockey's
+  // flick feel (a click at touch-down, a tick across the cancel line). A flick sent makes no sound or
+  // buzz of its own, as Box Hockey's doesn't: the slide's knocks and bounces speak for it.
+  const record = useCallback((winner: Player, profileIds: { 1?: string; 2?: string }) => recordMatchOutcome({ winner, scores: [scores[0], scores[1]], shots: state.shots, ownGoals: state.ownGoals }, { gameMode, aiDifficulty, profileIds }), [recordMatchOutcome, scores, state.shots, state.ownGoals, gameMode, aiDifficulty])
+  const { playSelect } = useMatchFeedback({ phase, scores, scoreToWin, bounceCount, twoPlayer: aiPlayer === null, record })
   const vibration = useVibration()
   const vibrationRef = useRef(vibration)
+  const playKnock = useGameSound(require('../../../assets/sounds/bounce.wav'))
+  const playKnockRef = useRef(playKnock)
+  const playSelectRef = useRef(playSelect)
   useEffect(() => {
     vibrationRef.current = vibration
+    playKnockRef.current = playKnock
+    playSelectRef.current = playSelect
   })
+  const firstKnock = useRef(true)
+  useEffect(() => {
+    if (firstKnock.current) {
+      firstKnock.current = false
+      return
+    }
+    vibrationRef.current.short()
+    playKnockRef.current()
+  }, [knockCount])
+  const onTouchDown = useCallback(() => {
+    vibrationRef.current.short()
+    playSelectRef.current()
+  }, [])
+  const onCancelLineCross = useCallback(() => vibrationRef.current.short(), [])
 
   const onFlick = useCallback(
     (disc: number, dx: number, dy: number, vx: number, vy: number) => {
       const velocity = flickVelocity(dx, dy, vx, vy, MAX_DISC_SPEED)
       if (velocity === null) return
       flick(discOwner(disc), disc, velocity.vx, velocity.vy)
-      vibrationRef.current.short()
     },
     [flick]
   )
@@ -143,84 +163,26 @@ export default function GameScreen() {
     return () => clearTimeout(timer)
   }, [phase, coinFlipStarted, paused, coinFlipDone])
   const coinFlipAwaiting = phase === 'coinFlip' && !coinFlipStarted
-  const startCoinFlip = useCallback(() => setFlippedMatch(matchIndex), [matchIndex])
-
-  // ─── Sounds and haptics ────────────────────────────────────────────────────
-  const playBounce = useGameSound(require('../../../assets/sounds/bounce.wav'))
-  const playKnock = useGameSound(require('../../../assets/sounds/select.wav'))
-  const playGoal = useGameSound(require('../../../assets/sounds/goal.wav'))
-  const playWin = useGameSound(require('../../../assets/sounds/win.wav'))
-  const soundRef = useRef({ playBounce, playKnock, playGoal, playWin })
-  useEffect(() => {
-    soundRef.current = { playBounce, playKnock, playGoal, playWin }
-  })
-  const firstBounce = useRef(true)
-  useEffect(() => {
-    if (firstBounce.current) {
-      firstBounce.current = false
-      return
-    }
-    soundRef.current.playBounce()
-  }, [bounceCount])
-  const firstKnock = useRef(true)
-  useEffect(() => {
-    if (firstKnock.current) {
-      firstKnock.current = false
-      return
-    }
+  // On touch-down with Box Hockey's click and haptic (its stableCoinFlipTap).
+  const startCoinFlip = useCallback(() => {
+    if (flippedMatch === matchIndex) return
+    setFlippedMatch(matchIndex)
     vibrationRef.current.short()
-    soundRef.current.playKnock()
-  }, [knockCount])
-  const prevScoresRef = useRef(scores)
-  useEffect(() => {
-    const [prev1, prev2] = prevScoresRef.current
-    prevScoresRef.current = scores
-    if (scores[0] !== prev1 || scores[1] !== prev2) {
-      vibrationRef.current.notification()
-      soundRef.current.playGoal()
-    }
-  }, [scores])
-
-  // ─── Game over: stats and unlocks ──────────────────────────────────────────
-  const prevPhaseRef = useRef(phase)
-  useEffect(() => {
-    if (prevPhaseRef.current !== 'gameOver' && phase === 'gameOver') {
-      soundRef.current.playWin()
-      const matchWinner: Player = scores[0] >= scoreToWin ? 1 : 2
-      const profileIds = { 1: lastSelected[1] ?? undefined, 2: aiPlayer === null ? (lastSelected[2] ?? undefined) : undefined }
-      const result = recordMatchOutcome({ winner: matchWinner, scores: [scores[0], scores[1]], shots: state.shots, ownGoals: state.ownGoals }, { gameMode, aiDifficulty, profileIds })
-      if (aiPlayer === null) {
-        const broadcast = broadcastDeviceUnlocks(SEATS, result.profiles, result.device, profileIds, { winners: [matchWinner] })
-        showUnlockToasts(broadcast, SEATS, { 1: profiles.find((p) => p.id === profileIds[1])?.name, 2: profiles.find((p) => p.id === profileIds[2])?.name }, SEAT_TOAST_STACKS)
-      } else {
-        showUnlockToasts(broadcastDeviceUnlocks(SOLO_SEATS, result.profiles, result.device, profileIds), SOLO_SEATS, { 1: profiles.find((p) => p.id === profileIds[1])?.name })
-      }
-    }
-    prevPhaseRef.current = phase
-  }, [phase, scores, scoreToWin, aiPlayer, aiDifficulty, lastSelected, gameMode, recordMatchOutcome, profiles, showUnlockToasts, state.shots, state.ownGoals])
+    playSelectRef.current()
+  }, [flippedMatch, matchIndex])
 
   const desktopBoard = Platform.OS === 'web' && width >= DESKTOP_WEB_MIN_WIDTH
   const atComputer = useAtComputer()
   const seatSpots = seatToastSpots(atComputer)
+  // 2 Player's halves (its Game Over cards and unlock toasts) meet at center ice, not the window's middle.
+  const seatSplit = { x: board.centerX, y: board.centerY }
 
   const { dark, colors: themeColors } = useAutoPaperTheme()
   const bg = dark ? '#000000' : '#FFFFFF'
-  const { fg: cardFg, fgMuted } = useOverlayCardColors()
   const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
   const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
-  const loser: Player = winner === 1 ? 2 : 1
-
-  const progressMessage = useMemo(
-    () => (
-      <>
-        <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-        <Text style={{ color: fgMuted }}> - </Text>
-        <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-      </>
-    ),
-    [scores, playerColor, fgMuted]
-  )
+  const scoreLine = useScoreLine(scores, playerColor)
   const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
   const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   const playAgain = useCallback(() => {
@@ -238,9 +200,9 @@ export default function GameScreen() {
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       <View style={[styles.local, { width: localSize.width, height: localSize.height }]}>
-        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} firstPlayer={currentPlayer} showWalls={desktopBoard} />
-        <TouchInputLayer humanSeats={humanPlayers} enabled={!paused && phase !== 'coinFlip'} width={localSize.width} height={localSize.height} drawn={drawn} mover={moverShared} aim={aim} onFlick={onFlick} />
-        {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' style={StyleSheet.absoluteFill} onPress={startCoinFlip} />}
+        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} firstPlayer={currentPlayer} showWalls={desktopBoard} />
+        <TouchInputLayer humanSeats={humanPlayers} enabled={!paused && phase !== 'coinFlip'} width={localSize.width} height={localSize.height} drawn={drawn} mover={moverShared} aim={aim} onFlick={onFlick} onTouchDown={onTouchDown} onCancelLineCross={onCancelLineCross} />
+        {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' style={StyleSheet.absoluteFill} onPressIn={startCoinFlip} />}
       </View>
 
       {ownGoalSide !== null && (
@@ -251,34 +213,11 @@ export default function GameScreen() {
         </View>
       )}
 
-      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} onPlayAgain={playAgain} onQuit={safeBack} />}
-      {aiPlayer === null && <SeatToasters spots={seatSpots} />}
-      {phase === 'gameOver' && aiPlayer !== null && (
-        <OverlayBackdrop style={styles.resultBackdrop}>
-          <OverlayCard style={styles.resultCard}>
-            <Icon source='trophy' size={64} color={playerColor[winner]} />
-            <Text variant='headlineLarge' style={[styles.overlayTitle, { color: playerColor[winner], fontFamily: MONO_FONT }]}>
-              {winner === 1 ? 'You Win!' : 'CPU Wins!'}
-            </Text>
-            <Text variant='bodyLarge' style={{ fontFamily: MONO_FONT }}>
-              <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-              <Text style={{ color: fgMuted }}> - </Text>
-              <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-            </Text>
-            <View style={overlayActionStyles.actions}>
-              <Button mode='outlined' onPress={safeBack} style={overlayActionStyles.actionButton} textColor={cardFg}>
-                Quit
-              </Button>
-              <Button mode='contained' onPress={playAgain} style={overlayActionStyles.actionButton} buttonColor={playerColor[loser]} textColor={playerOnColor[loser]}>
-                Play Again
-              </Button>
-            </View>
-          </OverlayCard>
-        </OverlayBackdrop>
-      )}
+      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={seatSplit} onPlayAgain={playAgain} onQuit={safeBack} />}
+      {aiPlayer === null && <SeatToasters spots={seatSpots} split={seatSplit} />}
+      {phase === 'gameOver' && aiPlayer !== null && <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={playAgain} onQuit={safeBack} />}
 
-      <ConfirmDialog visible={confirmVisible} title='Quit Match?' message={progressMessage} confirmLabel='Quit' cancelLabel='Cancel' icon='alert-circle-outline' destructive={false} onConfirm={quitMatch} onCancel={cancelBack} />
-      <ConfirmDialog visible={backgroundPaused} title='Paused' message={progressMessage} confirmLabel='Resume' cancelLabel='Quit' icon='pause-circle-outline' destructive={false} onConfirm={resume} onCancel={quitMatch} />
+      <MatchDialogs scoreLine={scoreLine} confirmVisible={confirmVisible} onQuit={quitMatch} onCancel={cancelBack} paused={backgroundPaused} onResume={resume} />
 
       <MatchChips playing={sliding} faceToFace={faceToFace} centerLineY={board.centerY} onBack={requestBack} onSettings={openSettings} />
       <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />
@@ -288,11 +227,8 @@ export default function GameScreen() {
 
 const styles = StyleSheet.create({
   local: { left: 0, position: 'absolute', top: 0 },
-  overlayTitle: { fontWeight: 'bold' },
   ownGoal: { alignItems: 'center', height: 40, justifyContent: 'center', left: 0, position: 'absolute', right: 0 },
   ownGoalText: { fontWeight: 'bold' },
-  resultBackdrop: { paddingHorizontal: 24 },
-  resultCard: { width: '100%' },
   root: { flex: 1 },
   turned: { transform: [{ rotate: '180deg' }] }
 })

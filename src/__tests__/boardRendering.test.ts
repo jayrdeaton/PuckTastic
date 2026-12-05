@@ -43,7 +43,7 @@ describe('the boards', () => {
   })
 
   it("keep the turn passing mid-slide from rendering Disc Hockey's board: who may move comes as a shared value", () => {
-    // Eager play hands the turn over while the pieces still slide; a mover prop would render the board
+    // Slap shot hands the turn over while the pieces still slide; a mover prop would render the board
     // there and freeze the pieces while Skia records the scene again (2026-12-03).
     expect(readFileSync(join(SRC, 'games/dischockey/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bmover=\{moverShared\}/)
     expect(readFileSync(join(SRC, 'games/dischockey/components/Board.tsx'), 'utf8')).toMatch(/mover: SharedValue<number>/)
@@ -65,12 +65,38 @@ describe('the boards', () => {
     expect(importers).toEqual(['games/airhockey/components/Board.tsx', 'games/boxhockey/components/Board.tsx', 'games/dischockey/components/Board.tsx'])
   })
 
-  it('take the match chrome from shared/matchChrome, memoized', () => {
+  // The chips and Settings from shared/matchChrome, and since 2026-12-05 Quit Match?, Paused and the vs
+  // CPU card from shared/MatchOverlays (one copy, its dialogs on matchChrome's memoized ConfirmDialog).
+  it('take the match chrome from shared/matchChrome and shared/MatchOverlays, memoized', () => {
+    expect(readFileSync(join(SRC, 'shared/MatchOverlays.tsx'), 'utf8')).toMatch(/import \{ ConfirmDialog \} from '@\/shared\/matchChrome'/)
     for (const screen of ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx', 'games/dischockey/PlayScreen.tsx']) {
       const source = readFileSync(join(SRC, screen), 'utf8')
-      expect(source).toMatch(/import \{ ConfirmDialog, MatchChips, SettingsDialog \} from '@\/shared\/matchChrome'/)
+      expect(source).toMatch(/import \{ MatchChips, SettingsDialog \} from '@\/shared\/matchChrome'/)
+      expect(source).toMatch(/import \{ MatchDialogs, useScoreLine, VsCpuResultCard \} from '@\/shared\/MatchOverlays'/)
+      expect(source).not.toMatch(/<ConfirmDialog\b/)
       expect(source).not.toMatch(/onSettings=\{\(\) =>/)
       expect(source).not.toMatch(/onDismiss=\{\(\) => setSettingsOpen/)
+    }
+  })
+
+  // A board sits inside the safe area, so its center line is off the window's middle: 2 Player's halves and the chips between the players
+  // go on the board's own line (Jay, 2026-12-05: "split there", after the Paddles court's line sat 14pt below the cards' seam).
+  // The chips stay up and pressable over a Game Over card (Jay, 2026-12-05: Paddles' cards covered them, and its back and Settings belong over
+  // the cards); Quit Match? and Paused are Portals, modal over everything.
+  it('draw the chips after every Game Over card, so they sit over the cards', () => {
+    for (const screen of ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx', 'games/dischockey/PlayScreen.tsx']) {
+      const source = readFileSync(join(SRC, screen), 'utf8')
+      const chips = source.indexOf('<MatchChips')
+      for (const card of ['<SeatResultCards', '<VsCpuResultCard', '<OverlayBackdrop']) {
+        const at = source.lastIndexOf(card)
+        if (at !== -1) expect({ screen, card, after: chips > at }).toEqual({ screen, card, after: true })
+      }
+    }
+  })
+
+  it("put the chips between the players on the board's own center line", () => {
+    for (const screen of ['games/boxhockey/PlayScreen.tsx', 'games/airhockey/PlayScreen.tsx', 'shared/paddleGame/PlayScreen.tsx', 'games/dischockey/PlayScreen.tsx']) {
+      expect(readFileSync(join(SRC, screen), 'utf8')).toMatch(/<MatchChips\b[^>]*\bcenterLineY=\{/)
     }
   })
 })

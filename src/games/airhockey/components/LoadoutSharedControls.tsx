@@ -1,5 +1,4 @@
-import { IconButton } from '@rific/feedback-press'
-import { MenuOption, PopoverHost, SectionedDropdown, usePopoverHost } from '@tastic/hud'
+import { MenuOption, OptionActions, OptionGroup, PopoverHost, SectionedDropdown, usePopoverHost } from '@tastic/hud'
 import { StyleSheet, View } from 'react-native'
 
 import { FrictionLevel, PaddleSizeLevel, PuckSizeLevel } from '@/games/airhockey/types'
@@ -14,6 +13,9 @@ interface Props {
   // genuinely wants this row fully independent (own host, own press-away wiring it'd have to
   // provide itself).
   host?: PopoverHost
+  // The form (the shell's LoadoutOptionsProps.compact): dials when people share the screen, a list with
+  // titles and captions with one person. Every setting below is written once and drawn either way.
+  compact: boolean
   // BoxHockey's rink toggle (see Settings.rink), as a one-item multi-select section: present in the
   // value array = on, which is what gives it the checkbox-style highlight-when-on look.
   rink: boolean
@@ -32,8 +34,8 @@ interface Props {
   scoreToWinOptions: MenuOption<number>[]
   onScoreToWinChange: (value: number) => void
   // Both one-shot actions on the settings above as a whole, not a value with a "current state" to
-  // show - rendered as plain IconButtons in their own row above the trigger row (not a
-  // SectionedDropdown trigger itself, which would misleadingly suggest a selected value to land
+  // show - drawn by hud's OptionActions above the options, two icons beside the dials and labeled
+  // buttons over the one-person list (not a SectionedDropdown trigger itself, which would misleadingly suggest a selected value to land
   // on). Optional (and always passed as a pair) - loadout.tsx's own showMetaInSharedBand case
   // renders these itself, inline in its merged back/dice/reset/settings header row, so this
   // component leaves its own row out entirely rather than showing the same two actions twice.
@@ -60,7 +62,7 @@ interface Props {
 // wrapper can run this same "is one of my own popovers open" membership check on itself.
 export const LOADOUT_SHARED_CONTROLS_IDS = ['board', 'friction', 'puckSize', 'paddleSize', 'scoreToWin']
 
-export function LoadoutSharedControls({ host: sharedHost, rink, rinkOption, onRinkChange, friction, frictionOptions, onFrictionChange, puckSize, puckSizeOptions, onPuckSizeChange, paddleSize, paddleSizeOptions, onPaddleSizeChange, scoreToWin, scoreToWinOptions, onScoreToWinChange, onRandomize, onReset, accentColor, mutedColor, onAccentColor, dark }: Props) {
+export function LoadoutSharedControls({ host: sharedHost, compact, rink, rinkOption, onRinkChange, friction, frictionOptions, onFrictionChange, puckSize, puckSizeOptions, onPuckSizeChange, paddleSize, paddleSizeOptions, onPaddleSizeChange, scoreToWin, scoreToWinOptions, onScoreToWinChange, onRandomize, onReset, accentColor, mutedColor, onAccentColor, dark }: Props) {
   const ownHost = usePopoverHost()
   const host = sharedHost ?? ownHost
   // See PlayerSetupPanel's identical ownPopoverOpen comment - elevating this row for *any* open
@@ -69,19 +71,14 @@ export function LoadoutSharedControls({ host: sharedHost, rink, rinkOption, onRi
   const ownPopoverOpen = host.openId !== null && LOADOUT_SHARED_CONTROLS_IDS.includes(host.openId)
   // Same fg convention as every other component keying off a `dark` prop - full-contrast, unlike
   // mutedColor/accentColor above, which are tuned for a TriggerGauge's own unselected/selected
-  // states rather than a plain icon button. Matches BoxHockey's/LightCycles' identical actionsRow.
+  // states rather than a plain action (OptionActions' icons and labels).
   const fg = dark ? '#FFFFFF' : '#000000'
 
   return (
     <View style={[styles.container, ownPopoverOpen && styles.containerOpen]}>
-      {onRandomize && onReset && (
-        <View style={styles.actionsRow}>
-          <IconButton icon='dice-multiple' iconColor={fg} size={18} onPress={onRandomize} accessibilityLabel='Randomize match settings' />
-          <IconButton icon='restore' iconColor={fg} size={18} onPress={onReset} accessibilityLabel='Reset match settings to defaults' />
-        </View>
-      )}
+      {onRandomize && onReset && <OptionActions compact={compact} onRandomize={onRandomize} onReset={onReset} color={fg} />}
 
-      <View style={styles.row}>
+      <OptionGroup compact={compact} gap={20}>
         {/* Board - BoxHockey's board popover (same icon and first-in-row placement), holding
       just its rink toggle since there's no board variant to pick. A table layout later is a
       single-select section added in front of it, not a UI reshuffle. */}
@@ -102,20 +99,12 @@ export function LoadoutSharedControls({ host: sharedHost, rink, rinkOption, onRi
         <SectionedDropdown id='paddleSize' host={host} icon='circle-double' staticIcon accessibilityLabel='Paddle size' sections={[{ kind: 'single', id: 'paddleSize', options: paddleSizeOptions, value: paddleSize, onChange: onPaddleSizeChange }]} accentColor={accentColor} mutedColor={mutedColor} onAccentColor={onAccentColor} dark={dark} />
 
         <SectionedDropdown id='scoreToWin' host={host} icon='flag-checkered' accessibilityLabel='Score to win' sections={[{ kind: 'single', id: 'scoreToWin', options: scoreToWinOptions, value: scoreToWin, onChange: onScoreToWinChange }]} accentColor={accentColor} mutedColor={mutedColor} onAccentColor={onAccentColor} dark={dark} />
-      </View>
+      </OptionGroup>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  // Above the trigger row - small, secondary-weight (size 18 vs. the triggers' own icon size) so
-  // Randomize/Reset read as quick actions on the settings below rather than a third setting of
-  // equal standing. On top (not below) to match loadout.tsx's own showMetaInSharedBand header row,
-  // which folds these same two actions in with back/settings above the triggers there too.
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 12
-  },
   container: {
     alignItems: 'center',
     gap: 4
@@ -126,20 +115,5 @@ const styles = StyleSheet.create({
   // above a later sibling panel.
   containerOpen: {
     zIndex: 100
-  },
-  row: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    // Safety net, not the primary fix - combining related pickers (see puckPhysics above) is what
-    // actually keeps this row from feeling cramped. But nothing capped its width before this, and a
-    // row of fixed-size triggers with no wrap just runs off the screen edge on a narrow device,
-    // taking the last trigger or two with it - untappable, not just clipped. Wrap is what turns
-    // that into "drops to a second centered line" instead.
-    flexWrap: 'wrap',
-    // Matches LightCycles' LobbySharedControls - wider than a plain icon row would need, to give
-    // each trigger's TriggerGauge arc (pulled in close around the icon itself - see TriggerGauge's
-    // own ARC_GAP) room to breathe against its neighbors instead of the arcs crowding each other.
-    gap: 20,
-    justifyContent: 'center'
   }
 })

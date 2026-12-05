@@ -2,8 +2,9 @@ import { useEffect } from 'react'
 
 import { CONTROL_SCHEME_SIGN, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, STICK_VELOCITY_SCALE } from '@/games/boxhockey/constants/game'
 import { BoardLayout, ControlScheme, GameState, Player, PuckState } from '@/games/boxhockey/types'
-import { AIDifficulty, createShotPlanner, PlannedShot, randomAIThinkDelayMs, randomInterceptReactionMs, ShotPlanner } from '@/games/boxhockey/utils/aiOpponent'
+import { AIDifficulty, createShotPlanner, PlannedShot, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
 import { planStickSwing } from '@/games/boxhockey/utils/stick'
+import { After, PLAN_SLICE_AT_REST_MS, PLAN_SLICE_SLIDING_MS, planInSlices, randomCpuThinkDelayMs } from '@/shared/cpuPlanner'
 
 interface AIControls {
   // The live state (useGameState's), for where the puck is now: a step that only moves the puck
@@ -24,27 +25,6 @@ const RELEASE_PAUSE_MS = 180
 // moves in STICK_SWING_STEP_MS steps, about one gesture event per frame, like a real finger.
 const STICK_SWING_PAUSE_MS = 150
 const STICK_SWING_STEP_MS = 16
-
-type After = (ms: number, fn: () => void) => void
-
-// How long one slice of a shot plan may hold the JS thread (see planInSlices), in ms: longer with the
-// puck at rest, when nothing waits on the JS thread, than while it slides, when the game loop's
-// physics steps have to keep landing every frame.
-const PLAN_SLICE_AT_REST_MS = 12
-const PLAN_SLICE_SLIDING_MS = 4
-
-// Works a shot plan out a slice at a time, each slice its own JS task (a zero-delay timer, on the
-// same `after` as the rest of the CPU's turn, so a cleanup cancels it too), then hands the shot on.
-// One plan at once held the JS thread for 0.6 to 0.8 s on an LG Stylo 6 at Medium and longer at Hard,
-// with the board frozen meanwhile, a sliding puck included (2026-11-29). On a fast phone a plan is a
-// few ms either way.
-function planInSlices(planner: ShotPlanner, sliceMs: number, after: After, done: (shot: PlannedShot) => void): void {
-  const slice = () => {
-    if (planner.work(sliceMs)) done(planner.result())
-    else after(0, slice)
-  }
-  after(0, slice)
-}
 
 // Plays a 'stick' swing (see planStickSwing in utils/stick.ts) through the same tryAimStart/
 // aimUpdate/shoot contract a human finger uses: touch down behind the puck, swing through it, and
@@ -96,13 +76,14 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
     // in this same array - so the cleanup below reliably cancels the rest of an in-flight sequence
     // (e.g. a human grabbing the puck mid-"think") no matter which step it's currently on.
     const timers: ReturnType<typeof setTimeout>[] = []
-    const after = (ms: number, fn: () => void) => {
+    const after: After = (ms, fn) => {
       timers.push(setTimeout(fn, ms))
     }
 
-    // The "thinking" pause runs from the start of the turn, planning included: a plan that takes
-    // longer than it (a slow phone, Hard) shoots as soon as it's done.
-    const startedAt = Date.now()
+    // The shot is planned a slice per JS task (src/shared/cpuPlanner.ts' planInSlices), so the board
+    // stays live, and taken once the "thinking" pause has passed since the start of the turn,
+    // planning included: a plan that takes longer than it (a slow phone, Hard) shoots as soon as it's
+    // done.
     const takeShot = (shot: PlannedShot) => {
       // Two separate magnitudes from the same shot.power now that drag distance and shot power are
       // no longer the same quantity: dragMag is purely visual (how far the CPU's paddle animates
@@ -129,18 +110,16 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
       const velX = sign * shot.fx * velMag
       const velY = sign * shot.fy * velMag
 
-      after(Math.max(0, randomAIThinkDelayMs(difficulty) - (Date.now() - startedAt)), () => {
-        if (controlScheme[aiPlayer] === 'stick') {
-          scheduleStickSwing(after, () => puck, shot.fx, shot.fy, shot.power, board, { tryAimStart, aimUpdate, shoot })
-          return
-        }
-        if (!tryAimStart(puck.x, puck.y)) return
-        after(WINDUP_STEP_MS, () => aimUpdate(puck.x + dragX * 0.55, puck.y + dragY * 0.55, velX, velY))
-        after(WINDUP_STEP_MS * 2, () => aimUpdate(targetX, targetY, velX, velY))
-        after(WINDUP_STEP_MS * 2 + RELEASE_PAUSE_MS, () => shoot(dragX, dragY, velX, velY))
-      })
+      if (controlScheme[aiPlayer] === 'stick') {
+        scheduleStickSwing(after, () => puck, shot.fx, shot.fy, shot.power, board, { tryAimStart, aimUpdate, shoot })
+        return
+      }
+      if (!tryAimStart(puck.x, puck.y)) return
+      after(WINDUP_STEP_MS, () => aimUpdate(puck.x + dragX * 0.55, puck.y + dragY * 0.55, velX, velY))
+      after(WINDUP_STEP_MS * 2, () => aimUpdate(targetX, targetY, velX, velY))
+      after(WINDUP_STEP_MS * 2 + RELEASE_PAUSE_MS, () => shoot(dragX, dragY, velX, velY))
     }
-    planInSlices(createShotPlanner(puck, board, aiPlayer, difficulty, friction), PLAN_SLICE_AT_REST_MS, after, takeShot)
+    planInSlices(createShotPlanner(puck, board, aiPlayer, difficulty, friction), { sliceMs: PLAN_SLICE_AT_REST_MS, after, thinkMs: randomCpuThinkDelayMs(difficulty), done: takeShot })
 
     return () => {
       timers.forEach(clearTimeout)
@@ -176,7 +155,7 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
     if (!isInterceptEligible || aiPlayer === null) return
 
     const timers: ReturnType<typeof setTimeout>[] = []
-    const after = (ms: number, fn: () => void) => {
+    const after: After = (ms, fn) => {
       timers.push(setTimeout(fn, ms))
     }
 
@@ -208,7 +187,7 @@ export function useAIOpponent(state: GameState, board: BoardLayout, aiPlayer: Pl
       after(WINDUP_STEP_MS * 2, () => aimUpdate(live().puck.x + dragX, live().puck.y + dragY, velX, velY))
       after(WINDUP_STEP_MS * 2 + RELEASE_PAUSE_MS, () => shoot(dragX, dragY, velX, velY))
     }
-    after(randomInterceptReactionMs(difficulty), () => planInSlices(createShotPlanner(live().puck, board, aiPlayer, difficulty, friction), PLAN_SLICE_SLIDING_MS, after, takeShot))
+    after(randomInterceptReactionMs(difficulty), () => planInSlices(createShotPlanner(live().puck, board, aiPlayer, difficulty, friction), { sliceMs: PLAN_SLICE_SLIDING_MS, after, done: takeShot }))
 
     return () => {
       timers.forEach(clearTimeout)

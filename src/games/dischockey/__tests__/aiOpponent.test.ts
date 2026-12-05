@@ -53,6 +53,25 @@ describe("Disc Hockey's CPU", () => {
     expect(sliced.result()).toEqual(whole)
   })
 
+  // Each slice looks at the clock every STEPS_PER_CLOCK_CHECK frames, inside a flick's playout too
+  // (2026-12-05): it used to play every flick it started to the end, up to 600 frames of seven bodies
+  // on Hard, whatever its budget. With a clock that's always late, each slice plays 8 frames, so there
+  // are many more slices than Medium's 45 flicks (3 discs, each 3 aims at 3 powers, 3 at the puck, 3
+  // at random), and the plan is the same.
+  it('stops a slice inside a flick, not only between flicks', () => {
+    const start = formation(board)
+    const whole = plan(start, 'medium', 4)
+    let reads = 0
+    const sliced = createShotPlanner(start, board, 2, 'medium', FRICTION, mulberry32(4), () => (reads++ === 0 ? 0 : 1000))
+    let slices = 1
+    while (!sliced.work(12)) {
+      slices++
+      reads = 0
+    }
+    expect(slices).toBeGreaterThan(45 * 4)
+    expect(sliced.result()).toEqual(whole)
+  })
+
   it('plans a Hard turn from formation in well under a second here', () => {
     const started = Date.now()
     plan(formation(board), 'hard', 3)

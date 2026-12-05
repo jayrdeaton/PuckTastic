@@ -113,6 +113,7 @@ describe('double-failure faceoff draws never get the accurate-shot margin', () =
       lastWellPolarity: null,
       goalDoorHitCount: 0,
       lastGoalDoorSide: null,
+      pocketDoorHit: null,
       faceoff,
       faceoffRound: 0,
       tripleTap: null,

@@ -1,5 +1,4 @@
-import { IconButton } from '@rific/feedback-press'
-import { MenuOption, PopoverHost, SectionedDropdown, usePopoverHost } from '@tastic/hud'
+import { MenuOption, OptionActions, OptionGroup, PopoverHost, SectionedDropdown, usePopoverHost } from '@tastic/hud'
 import { StyleSheet, View } from 'react-native'
 
 import { BoardVariant, FrictionLevel, InterceptSpeed, PuckSizeLevel, ShotPreviewLength, TipoffMode } from '@/games/boxhockey/types'
@@ -13,6 +12,9 @@ interface Props {
   // invisible to it and never close on an outside tap. Omit only if some future caller genuinely
   // wants this row fully independent (own host, own press-away wiring it'd have to provide itself).
   host?: PopoverHost
+  // The form (the shell's LoadoutOptionsProps.compact): dials when people share the screen, a list with
+  // titles and captions with one person. Every setting below is written once and drawn either way.
+  compact: boolean
   boardVariant: BoardVariant
   boardVariantOptions: MenuOption<BoardVariant>[]
   onBoardVariantChange: (value: BoardVariant) => void
@@ -43,8 +45,8 @@ interface Props {
   tipoffModeOptions: MenuOption<TipoffMode>[]
   onTipoffModeChange: (value: TipoffMode) => void
   // Both one-shot actions on the settings above as a whole, not a value with a "current state" to
-  // show - rendered as plain IconButtons in their own row above the trigger row (not a
-  // SectionedDropdown trigger itself, which would misleadingly suggest a selected value to land
+  // show - drawn by hud's OptionActions above the options, two icons beside the dials and labeled
+  // buttons over the one-person list (not a SectionedDropdown trigger itself, which would misleadingly suggest a selected value to land
   // on). Optional (and always passed as a pair) - loadout.tsx's own showMetaInSharedBand case
   // renders these itself, inline in its merged back/dice/reset/settings header row, so this
   // component leaves its own row out entirely rather than showing the same two actions twice.
@@ -64,7 +66,7 @@ interface Props {
 // SharedActionBand for why it needs to.
 export const LOADOUT_SHARED_CONTROLS_IDS = ['boardVariant', 'friction', 'puckSize', 'slapShot', 'matchRules', 'shotPreviewLength']
 
-export function LoadoutSharedControls({ host: sharedHost, boardVariant, boardVariantOptions, onBoardVariantChange, rink, rinkOption, onRinkChange, friction, frictionOptions, onFrictionChange, puckSize, puckSizeOptions, onPuckSizeChange, interceptSpeed, interceptSpeedOptions, onInterceptSpeedChange, scoreToWin, scoreToWinOptions, onScoreToWinChange, shotPreviewLength, shotPreviewLengthOptions, onShotPreviewLengthChange, tipoffMode, tipoffModeOptions, onTipoffModeChange, onRandomize, onReset, accentColor, mutedColor, onAccentColor, dark }: Props) {
+export function LoadoutSharedControls({ host: sharedHost, compact, boardVariant, boardVariantOptions, onBoardVariantChange, rink, rinkOption, onRinkChange, friction, frictionOptions, onFrictionChange, puckSize, puckSizeOptions, onPuckSizeChange, interceptSpeed, interceptSpeedOptions, onInterceptSpeedChange, scoreToWin, scoreToWinOptions, onScoreToWinChange, shotPreviewLength, shotPreviewLengthOptions, onShotPreviewLengthChange, tipoffMode, tipoffModeOptions, onTipoffModeChange, onRandomize, onReset, accentColor, mutedColor, onAccentColor, dark }: Props) {
   const ownHost = usePopoverHost()
   const host = sharedHost ?? ownHost
   // See PlayerSetupPanel's identical ownPopoverOpen comment - elevating this row for *any* open
@@ -73,19 +75,17 @@ export function LoadoutSharedControls({ host: sharedHost, boardVariant, boardVar
   const ownPopoverOpen = host.openId !== null && LOADOUT_SHARED_CONTROLS_IDS.includes(host.openId)
   // Same fg convention as every other component keying off a `dark` prop - full-contrast, unlike
   // mutedColor/accentColor above, which are tuned for a TriggerGauge's own unselected/selected
-  // states rather than a plain icon button. Matches LightCycles' LobbySharedControls exactly.
+  // states rather than a plain action (OptionActions' icons and labels).
   const fg = dark ? '#FFFFFF' : '#000000'
 
   return (
     <View style={[styles.container, ownPopoverOpen && styles.containerOpen]}>
-      {onRandomize && onReset && (
-        <View style={styles.actionsRow}>
-          <IconButton icon='dice-multiple' iconColor={fg} size={18} onPress={onRandomize} accessibilityLabel='Randomize match settings' />
-          <IconButton icon='restore' iconColor={fg} size={18} onPress={onReset} accessibilityLabel='Reset match settings to defaults' />
-        </View>
-      )}
+      {onRandomize && onReset && <OptionActions compact={compact} onRandomize={onRandomize} onReset={onReset} color={fg} />}
 
-      <View style={styles.row}>
+      {/* Dials 14pt apart, not the 20 Air Hockey's five and the paddle games' rows use, so Box Hockey's six stay
+      on one line on a 375pt phone (an iPhone SE): the row is 343 wide inside the loadout's 16pt padding,
+      and six 44pt triggers take 334 at 14. */}
+      <OptionGroup compact={compact} gap={14}>
         {/* Board variant (single-select: which layout) and rink (multi-select with just one
       possible item: on or off) share one popover - rink isn't really "another board option," it's
       a toggle riding along in the same menu, styled like a multiselect row (checkbox + highlight
@@ -119,7 +119,8 @@ export function LoadoutSharedControls({ host: sharedHost, boardVariant, boardVar
 
         {/* Score to win and tip-off are both "how the match plays out" rules, one menu titled Match
       rules, with the tip-offs headed Tip-off under the divider (a section title, hud 0.39). autoDismiss is off so picking one doesn't close it before the other's been looked at;
-      press-away or the trigger closes it. */}
+      press-away or the trigger closes it. In the one-person list it's one row, "Match rules", its
+      tip-off named in the caption (hud's rowCaption). */}
         <SectionedDropdown
           id='matchRules'
           host={host}
@@ -137,20 +138,12 @@ export function LoadoutSharedControls({ host: sharedHost, boardVariant, boardVar
         />
 
         <SectionedDropdown id='shotPreviewLength' host={host} icon='ray-start-arrow' accessibilityLabel='Shot preview length' sections={[{ kind: 'single', id: 'shotPreviewLength', options: shotPreviewLengthOptions, value: shotPreviewLength, onChange: onShotPreviewLengthChange }]} accentColor={accentColor} mutedColor={mutedColor} onAccentColor={onAccentColor} dark={dark} />
-      </View>
+      </OptionGroup>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  // Above the trigger row - small, secondary-weight (size 18 vs. the triggers' own icon size) so
-  // Randomize/Reset read as quick actions on the settings below rather than a seventh setting of
-  // equal standing. On top (not below) to match loadout.tsx's own showMetaInSharedBand header row,
-  // which folds these same two actions in with back/settings above the triggers there too.
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 12
-  },
   container: {
     alignItems: 'center',
     gap: 4
@@ -161,20 +154,5 @@ const styles = StyleSheet.create({
   // above a later sibling panel.
   containerOpen: {
     zIndex: 100
-  },
-  row: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    // Six fixed-size triggers can be wider than a narrow phone, and a row with no wrap runs off the
-    // screen edge, taking the last trigger or two with it (untappable, not just clipped). Wrap turns
-    // that into a second centered line instead.
-    flexWrap: 'wrap',
-    // Wider than a plain icon row would need, to give each trigger's TriggerGauge arc (pulled in
-    // close around the icon itself - see TriggerGauge's own ARC_GAP) room to breathe against its
-    // neighbors. 14, not the 20 Air Hockey's five and the paddle games' rows use, so Box Hockey's six
-    // (2026-11-25, puck speed and size split) stay on one line on a 375pt phone (an iPhone SE): its
-    // row is 343 wide inside the loadout's 16pt padding, and six 44pt triggers take 334 at 14 (344 at 16).
-    gap: 14,
-    justifyContent: 'center'
   }
 })

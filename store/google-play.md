@@ -42,13 +42,13 @@ Every later version: `jrd ship build production`, `eas submit -p android --profi
 **Full description** (4000 at most; the iPhone text with three Android changes: "phone or tablet", the light and dark line, and no line about profiles shared between Tastic games):
 
 ```
-Five tabletop puck games in one app: Box Hockey, Air Hockey, Paddles, Breaker and Disc Hockey. Play a friend face to face on one device, or the CPU. No ads, no accounts.
+Five tabletop puck games in one app: Box Hockey, Air Hockey, Disc Hockey, Paddles and Breaker. Play a friend face to face on one device, or the CPU. No ads, no accounts.
 
 • Box Hockey: the classic wooden table game. Take turns shooting the puck through the gaps and into their goal. Three tip-offs (a Face-Off reaction race, a Coin Flip, or Triple Tap), three boards (Classic, Gauntlet, and Gravity), a Rink option, and four ways to shoot
 • Air Hockey: the arcade table classic. Guard your goal and fire back, both players at once
+• Disc Hockey: the disc-flicking table game, made hockey. Three discs a side: take turns flicking one at the puck, with a coin flip to start
 • Paddles: the arcade original. Get the puck past their paddle
 • Breaker: the classic brick breaker. Clear every brick on your own, or play head to head with bricks in the middle
-• Disc Hockey: the disc-flicking table game, made hockey. Three discs a side: take turns flicking one at the puck, with a coin flip to start
 • Two players face to face on one device, or one against the CPU (Easy, Medium, or Hard)
 • Tilt Control: in Paddles and Breaker, tilt your phone or tablet to steer when you're the only player
 • Set each game's score to win, puck speed, and more

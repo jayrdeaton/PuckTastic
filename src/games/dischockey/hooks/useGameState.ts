@@ -2,11 +2,13 @@ import { useGameLoop } from '@tastic/core'
 import { useCallback, useEffect, useRef } from 'react'
 
 import { GOAL_PAUSE_MS, MAX_DISC_SPEED, MAX_SLIDE_FRAMES } from '@/games/dischockey/constants/game'
-import { BoardLayout, Body, GameState, GoalSide, Player } from '@/games/dischockey/types'
+import { BoardLayout, Body, GameState, Player } from '@/games/dischockey/types'
 import { discOwner, formation } from '@/games/dischockey/utils/board'
 import { stepTable, TableFriction } from '@/games/dischockey/utils/physics'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
 import { STOP_THRESHOLD } from '@/shared/rink/constants'
+import { countDoorHit, puckPocket } from '@/shared/rink/pocket'
+import { rescaleBody, useRinkResize } from '@/shared/rink/resize'
 
 export type Action =
   // A frame of the slide. eagerSpeed: how slow everything must be before the waiting side may flick
@@ -55,23 +57,6 @@ function still(body: Body): Body {
   return body.vx === 0 && body.vy === 0 ? body : { ...body, vx: 0, vy: 0 }
 }
 
-// The pocket the puck sits fully inside (entirely past that goal line), or null.
-function puckPocket(puck: Body, board: BoardLayout): GoalSide | null {
-  if (puck.y + board.puckRadius < board.y) return 'top'
-  if (puck.y - board.puckRadius > board.y + board.height) return 'bottom'
-  return null
-}
-
-// A piece's spot as the same fraction of a resized rink, its speed scaled with it.
-function rescaleBody(body: Body, prevBoard: BoardLayout, board: BoardLayout): Body {
-  const degenerate = prevBoard.width <= 0 || prevBoard.height <= 0
-  const fx = degenerate ? 0.5 : (body.x - prevBoard.x) / prevBoard.width
-  const fy = degenerate ? 0.5 : (body.y - prevBoard.y) / prevBoard.height
-  const scaleX = degenerate ? 1 : board.width / prevBoard.width
-  const scaleY = degenerate ? 1 : board.height / prevBoard.height
-  return { x: board.x + fx * board.width, y: board.y + fy * board.height, vx: body.vx * scaleX, vy: body.vy * scaleY }
-}
-
 export function makeReducer(scoreToWin: number) {
   return function reducer(state: GameState, action: Action): GameState {
     switch (action.type) {
@@ -114,12 +99,8 @@ export function makeReducer(scoreToWin: number) {
         const result = stepTable(state, action.board, action.dt, action.friction)
 
         // A puck rattling between a pocket's back wall and its door hits the door on every lap: only
-        // the first hit of each visit counts (the flash).
-        const pocket = puckPocket(result.puck, action.board)
-        const goalDoorHit = result.goalDoorHit !== state.pocketDoorHit ? result.goalDoorHit : null
-        const goalDoorHitCount = goalDoorHit ? state.goalDoorHitCount + 1 : state.goalDoorHitCount
-        const lastGoalDoorSide = goalDoorHit ?? state.lastGoalDoorSide
-        const pocketDoorHit = pocket === null ? null : (goalDoorHit ?? state.pocketDoorHit)
+        // the first hit of each visit counts (the flash; the shared rink's countDoorHit, 2026-12-05).
+        const { goalDoorHitCount, lastGoalDoorSide, pocketDoorHit } = countDoorHit(state, result.goalDoorHit, puckPocket(result.puck, action.board))
         const bounceCount = result.bounced ? state.bounceCount + 1 : state.bounceCount
         const knockCount = result.knocked ? state.knockCount + 1 : state.knockCount
 
@@ -156,8 +137,10 @@ export function makeReducer(scoreToWin: number) {
           return { ...state, phase: 'aiming', currentPlayer: next, mover: next, puck: still(result.puck), discs: result.discs.map(still), bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide, pocketDoorHit, slideFrames: 0 }
         }
 
-        // Eager: once everything is slow enough, the waiting side may flick before it all stops.
-        const mover = action.eagerSpeed > STOP_THRESHOLD && result.topSpeed < action.eagerSpeed ? otherPlayer(state.currentPlayer) : null
+        // Eager: once everything is slow enough, the waiting side may flick before it all stops, and
+        // stays let in (a knock speeding the puck back up doesn't take it away, so the turn cue never
+        // flickers off and on).
+        const mover = state.mover ?? (action.eagerSpeed > STOP_THRESHOLD && result.topSpeed < action.eagerSpeed ? otherPlayer(state.currentPlayer) : null)
         return { ...state, mover, puck: result.puck, discs: result.discs, bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide, pocketDoorHit, slideFrames }
       }
 
@@ -227,18 +210,10 @@ export function useGameState(board: BoardLayout, rules: GameRules, paused: boole
 
   // The board can change at any time (the safe area resolving after the first paint, a window
   // resize): every piece keeps its place as a fraction of the rink. A degenerate first board (the
-  // web's first render) starts the match over instead.
-  const prevBoardRef = useRef(board)
-  useEffect(() => {
-    const prevBoard = prevBoardRef.current
-    if (board === prevBoard) return
-    prevBoardRef.current = board
-    if (prevBoard.width <= 0 || prevBoard.height <= 0) {
-      dispatch({ type: 'RESET', board, firstPlayer: live().currentPlayer })
-      return
-    }
-    dispatch({ type: 'RESCALE', prevBoard, board })
-  }, [board, dispatch, live])
+  // web's first render) starts the match over instead (the shared rink's useRinkResize, 2026-12-05).
+  const rescale = useCallback((prevBoard: BoardLayout, nextBoard: BoardLayout) => dispatch({ type: 'RESCALE', prevBoard, board: nextBoard }), [dispatch])
+  const restart = useCallback((nextBoard: BoardLayout) => dispatch({ type: 'RESET', board: nextBoard, firstPlayer: live().currentPlayer }), [dispatch, live])
+  useRinkResize(board, rescale, restart)
 
   // The beat after a goal, then formation. Restarts when a dialog closes, so time under a dialog
   // doesn't count.

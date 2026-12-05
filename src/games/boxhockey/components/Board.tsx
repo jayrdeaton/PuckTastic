@@ -1,20 +1,22 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { Circle, Group, Line, Path, Rect, Skia, SkPath, vec } from '@shopify/react-native-skia'
-import { computeGoalWedges } from '@tastic/physics'
-import { GoalDoorFlash, ScoreWedges, ZoneLine } from '@tastic/sprites/hockey'
-import { CelebrationRings, Disc, GoalPost, ObstacleRect } from '@tastic/sprites/shapes'
+import { Circle, Group, Line, Path, Skia, SkPath, vec } from '@shopify/react-native-skia'
+import { Disc } from '@tastic/sprites/shapes'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
-import { cancelAnimation, Easing, interpolateColor, SharedValue, useDerivedValue, useFrameCallback, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated'
+import { cancelAnimation, Easing, SharedValue, useDerivedValue, useFrameCallback, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated'
 
-import { COLORS, CONTROL_SCHEME_SIGN, FACEOFF_COUNTDOWN_STEP_MS, FACEOFF_PRESS_RIPPLE_DURATION_MS, GOAL_BOARD_FLASH_DECAY_MS, GOAL_BOARD_FLASH_PEAK_OPACITY, GOAL_CREASE_FLASH_PEAK_OPACITY, GOAL_LINE_STROKE_WIDTH, GOAL_WEDGE_FLASH_FINAL_BLINKS, GOAL_WEDGE_FLASH_FINAL_MS, GOAL_WEDGE_FLASH_SEG_MS, GOAL_WEDGE_FLASH_STEP_MS, GOAL_WEDGE_SWEEP_BUDGET_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, PUCK_BURST_DURATION_MS, PUCK_BURST_MAX_DIST_RATIO, PUCK_BURST_SHARD_COUNT, PUCK_SCORE_FADE_DELAY_MS, PUCK_SCORE_FADE_MS, STRIKE_DURATION_MS, TRIPLE_TAP_SWIPE_FLASH_DURATION_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
+import { COLORS, CONTROL_SCHEME_SIGN, FACEOFF_COUNTDOWN_STEP_MS, FACEOFF_PRESS_RIPPLE_DURATION_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, STRIKE_DURATION_MS, TRIPLE_TAP_SWIPE_FLASH_DURATION_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
 import { AimIndicator, BoardLayout, ControlScheme, FaceoffState, GamePhase, Player, PuckState, ShotPreviewLength, TripleTapState } from '@/games/boxhockey/types'
 import { faceoffZoneCenter, faceoffZoneRadius } from '@/games/boxhockey/utils/board'
 import { computeAimVector, computeTrajectory, TrajectoryPoint } from '@/games/boxhockey/utils/physics'
 import { stickBladeRadius } from '@/games/boxhockey/utils/stick'
 import { BoardCanvas } from '@/shared/BoardCanvas'
 import { CoinFlip } from '@/shared/CoinFlip'
+import { FlickAnchor } from '@/shared/FlickAnchor'
+import { GoalCelebration, usePuckDeparture } from '@/shared/GoalCelebration'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
+import { GoalEnds, GoalLines, ZoneLines } from '@/shared/rink/RinkMarkings'
+import { startTurnPulse, stopTurnPulse, turnGlowColor, turnGlowRadius } from '@/shared/turnGlow'
 
 import { GravityWellMarker } from './GravityWellMarker'
 
@@ -39,12 +41,6 @@ const CANCEL_ZONE_FADE_PX = 16
 // treatment around MIN_FLICK_VELOCITY now that the cancel zone is a dual gate (distance AND
 // velocity, see cancelZoneFadeOpacity below). First-pass value.
 const CANCEL_ZONE_VELOCITY_FADE_UNITS = 80
-// Flip to true locally to see the rink pocket setting's true collision curve (corners +
-// behind-goal pocket) while tuning cornerRadius/behindGoalDepth in computeBoardLayout - off by
-// default, since normal play deliberately draws nothing back there (see rinkPerimeterPath's own
-// comment below).
-const SHOW_RINK_DEBUG_PERIMETER = false
-
 interface ChevronPlacement {
   x: number
   y: number
@@ -134,50 +130,6 @@ function ChevronMark({ path, index, sweepPhase, color, fade }: { path: SkPath; i
       </Group>
     </Group>
   )
-}
-
-// One highlight overlay per wedge in the just-scored player's build-up sequence - same
-// component-per-item/single-shared-clock trick as ChevronMark above, for the same reason: how
-// many segments need a highlight varies goal to goal (0..scoreToWin-1, up to 9), so a fixed set
-// of hook calls (fine for ring1P/ring2P/ring3P, a hardcoded 3) can't work here. clockMs is one
-// shared "elapsed ms since this sweep started" driver; startMs/durationMs is this wedge's own
-// window within it. color interpolates resting color -> white -> back so the flash reads as
-// "brighter", not just "more opaque over itself" (opacity alone would be a no-op against an
-// identical base color).
-// `raw` is the 0..1 intensity curve. Without blinkCount it's the original instant-peak/eased-decay
-// shape (matches faceoffPulse) used for the earlier build-up steps. With blinkCount set (the
-// just-earned final segment only - see the render site) it instead oscillates blinkCount times via
-// abs(sin(...)) before landing at 0 - "flash a couple times before settling on the score," per
-// explicit request - the (1 - t) envelope makes each successive blink dimmer than the last so it
-// reads as settling rather than cutting off abruptly.
-function WedgeFlashOverlay({ path, clockMs, startMs, durationMs, peakOpacity, color, blinkCount }: { path: SkPath; clockMs: SharedValue<number>; startMs: number; durationMs: number; peakOpacity: number; color: string; blinkCount?: number }) {
-  const raw = useDerivedValue(() => {
-    const t = (clockMs.value - startMs) / durationMs
-    if (t < 0 || t >= 1) return 0
-    return blinkCount ? Math.abs(Math.sin(t * Math.PI * blinkCount)) * (1 - t) : (1 - t) * (1 - t)
-  })
-  const flashColor = useDerivedValue(() => interpolateColor(raw.value, [0, 1], [color, '#FFFFFF']))
-  const flashOpacity = useDerivedValue(() => raw.value * peakOpacity)
-  return (
-    <Group opacity={flashOpacity}>
-      <Path path={path} style='stroke' strokeWidth={2.5} strokeCap='round' color={flashColor} />
-    </Group>
-  )
-}
-
-// One shard per particle in the puck's departure burst ("explode, or fade out, or something" per
-// explicit request) - same component-per-item/single-shared-clock trick as WedgeFlashOverlay
-// above, driven by one shared `progress` (0..1) common to every shard in the burst. Each shard
-// flies outward at its own fixed angle (evenly spaced around the puck, computed once at render
-// site) from (cx, cy) - the puck's own resting position at the moment it scored - shrinking and
-// fading as it travels, landing at fully transparent exactly as progress reaches 1 so nothing is
-// left behind once the burst finishes.
-function PuckShard({ cx, cy, angleRad, maxDist, radius, color, progress }: { cx: number; cy: number; angleRad: number; maxDist: number; radius: number; color: string; progress: SharedValue<number> }) {
-  const shardCx = useDerivedValue(() => cx + Math.cos(angleRad) * maxDist * progress.value)
-  const shardCy = useDerivedValue(() => cy + Math.sin(angleRad) * maxDist * progress.value)
-  const shardR = useDerivedValue(() => radius * (1 - progress.value * 0.6))
-  const shardO = useDerivedValue(() => 1 - progress.value)
-  return <Circle cx={shardCx} cy={shardCy} r={shardR} color={color} opacity={shardO} />
 }
 
 // A rotated capsule (stadium shape - straight sides, fully rounded ends) standing in for a
@@ -327,7 +279,6 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
 
   const goalAbsLeft = x + goalLeft
   const goalAbsRight = x + goalRight
-  const goalCX = x + width / 2
 
   // How far the Canvas needs to bleed above its own container's top edge so nothing sitting at
   // the true y=0 boundary - the goal line/posts drawn centered on it, or a puck legitimately
@@ -357,7 +308,7 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
   // against either.
   const wallColor = dark ? '#FFFFFF' : '#000000'
   const lineColor = dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'
-  const glowColor = dark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.13)'
+  const glowColor = turnGlowColor(dark)
 
   const p1Color = themeColors.primary
   const p2Color = themeColors.secondary
@@ -398,20 +349,16 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
   const showIdlePulse = phase === 'idle' || puckInterceptable
 
   useEffect(() => {
-    if (showIdlePulse) {
-      idlePulseT.value = 0
-      idlePulseT.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.sin) }), -1, true)
-    } else {
-      cancelAnimation(idlePulseT)
-      idlePulseT.value = 0
-    }
+    if (showIdlePulse) startTurnPulse(idlePulseT)
+    else stopTurnPulse(idlePulseT)
   }, [showIdlePulse]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // isIntercepting also counts as "aiming-sized" here, alongside phase === 'aiming' - an active
   // intercept drag never sets phase to 'aiming' (see GameState.interceptAim's own doc comment on
   // why phase deliberately stays 'simulating' throughout), so checking phase alone would miss it.
   const isAimingSized = phase === 'aiming' || isIntercepting
-  const glowR = useDerivedValue(() => puckRadiusSV.value * (isAimingSized ? 1.45 : 1.3 + idlePulseT.value * 0.35))
+  // The halo's look is shared with Disc Hockey's discs (src/shared/turnGlow.ts).
+  const glowR = useDerivedValue(() => turnGlowRadius(puckRadiusSV.value, idlePulseT.value, isAimingSized))
   const ringColor = showIdlePulse ? activePlayerColor : '#FFFFFF'
   const ringOpacity = useDerivedValue(() => (showIdlePulse ? 0.65 + idlePulseT.value * 0.35 : 1))
 
@@ -432,83 +379,11 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
     wellParticleProgress.value = withRepeat(withTiming(1, { duration: 2200, easing: Easing.linear }), -1, false)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ─── Goal celebration rings ───────────────────────────────────────────────
-  // Now the shared @tastic/sprites/shapes CelebrationRings component (see its render further down)
-  // - it owns the ring1P/2P/3P timing/radius/opacity derivation internally (confirmed byte-for-byte
-  // identical 850/160/320ms timings, 0.75 peak opacity, 2.5/2/1.5 stroke widths), keyed off
-  // lastScoredGoal itself as its triggerKey ('top'/'bottom' fit its string|number|null type
-  // directly). celebCY/celebColor stay local - still needed as CelebrationRings' own x/y/color
-  // props, and reused below by the edge-flash/wedge-flash celebration overlays too.
-  const celebCY = lastScoredGoal === 'top' ? y : y + height
-  const celebColor = lastScoredGoal === 'top' ? p2Color : p1Color
-
-  // ─── Goal door flash (puck hit the invisible one-way door at the goal mouth, rink-on only) ──
-  // Now the shared @tastic/sprites/hockey GoalDoorFlash component (see its render further down) -
-  // it owns the goalDoorHitCount/lastGoalDoorSide-driven two-layer glow+core animation internally
-  // (confirmed byte-for-byte identical to this app's own prior GOAL_DOOR_FLASH_* constants), so no
-  // local SharedValues/useEffect/useDerivedValue are needed here anymore.
-
-  // ─── Goal celebration: full-board flash ───────────────────────────────────
-  // Translucent wash across the play field, celebColor (same defender's-color identity as the
-  // rings), same spike-then-decay shape as faceoffPulse. Peak kept low (0.22) so puck/paddle/walls
-  // stay legible through it - this is a punch, not a whiteout.
-  const boardFlashO = useSharedValue(0)
-  useEffect(() => {
-    if (lastScoredGoal === null) return
-    boardFlashO.value = GOAL_BOARD_FLASH_PEAK_OPACITY
-    boardFlashO.value = withTiming(0, { duration: GOAL_BOARD_FLASH_DECAY_MS, easing: Easing.out(Easing.quad) })
-  }, [lastScoredGoal]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ─── Goal celebration: goal line + post flash ─────────────────────────────
-  // The scored-on goal's static line/posts get a separate animated overlay at the same position
-  // (not a restructure of the static rendering) - color interpolation is what registers as
-  // "brighter" since an opacity-only overlay in the same color as what's underneath is a no-op.
-  const goalEdgeFlashT = useSharedValue(0)
-  useEffect(() => {
-    if (lastScoredGoal === null) return
-    goalEdgeFlashT.value = 1
-    goalEdgeFlashT.value = withTiming(0, { duration: GOAL_BOARD_FLASH_DECAY_MS, easing: Easing.out(Easing.quad) })
-  }, [lastScoredGoal]) // eslint-disable-line react-hooks/exhaustive-deps
-  const goalEdgeFlashColor = useDerivedValue(() => interpolateColor(goalEdgeFlashT.value, [0, 1], [celebColor, '#FFFFFF']))
-
-  // ─── Goal celebration: score wedge build-up sweep ─────────────────────────
-  // The SCORER'S OWN crease (opposite end of the board from the goal mouth just scored on) sweeps
-  // a highlight through every wedge it just earned. scores is already post-incremented by the time
-  // Board re-renders with the new lastScoredGoal (useGameState's PHYSICS_STEP), so
-  // scores[scorer-1] - 1 is the newest wedge's own 0-indexed slot.
-  const wedgeFlashScorer: Player | null = lastScoredGoal === 'top' ? 1 : lastScoredGoal === 'bottom' ? 2 : null
-  const wedgeFlashNewIndex = wedgeFlashScorer !== null ? scores[wedgeFlashScorer - 1] - 1 : -1
-  const wedgeFlashStepMs = wedgeFlashNewIndex > 0 ? Math.min(GOAL_WEDGE_FLASH_STEP_MS, GOAL_WEDGE_SWEEP_BUDGET_MS / wedgeFlashNewIndex) : 0
-
-  const wedgeFlashClockMs = useSharedValue(0)
-  useEffect(() => {
-    if (lastScoredGoal === null || wedgeFlashNewIndex < 0) return
-    const totalMs = wedgeFlashNewIndex * wedgeFlashStepMs + GOAL_WEDGE_FLASH_FINAL_MS
-    wedgeFlashClockMs.value = 0
-    wedgeFlashClockMs.value = withTiming(totalMs, { duration: totalMs, easing: Easing.linear })
-  }, [lastScoredGoal]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ─── Goal celebration: puck departure (fade + shard burst) ────────────────
-  // "The puck should explode... or fade out or something" - both: after a short grace delay (so
-  // the puck is still visible for the first beat of the ring/flash rather than vanishing the
-  // instant the goal registers), the puck itself fades out while a small burst of shards (see
-  // PuckShard above) flies outward from its resting position. Reset to fully visible whenever
-  // lastScoredGoal goes back to null (NEXT_ROUND placing the next puck) as well as driven forward
-  // when it's set - one effect covers both, same shape as the ring/flash effects above.
-  const puckVisibleO = useSharedValue(1)
-  const puckBurstProgress = useSharedValue(0)
-  useEffect(() => {
-    if (lastScoredGoal === null) {
-      puckVisibleO.value = 1
-      puckBurstProgress.value = 0
-      return
-    }
-    puckVisibleO.value = withDelay(PUCK_SCORE_FADE_DELAY_MS, withTiming(0, { duration: PUCK_SCORE_FADE_MS, easing: Easing.in(Easing.quad) }))
-    puckBurstProgress.value = 0
-    puckBurstProgress.value = withDelay(PUCK_SCORE_FADE_DELAY_MS, withTiming(1, { duration: PUCK_BURST_DURATION_MS, easing: Easing.out(Easing.cubic) }))
-  }, [lastScoredGoal]) // eslint-disable-line react-hooks/exhaustive-deps
-  const puckBurstMaxDist = puckRadius * PUCK_BURST_MAX_DIST_RATIO
-  const puckBurstShardR = puckRadius * 0.35
+  // ─── Goal celebration ─────────────────────────────────────────────────────
+  // Every hockey's since 2026-12-05 (src/shared/GoalCelebration.tsx, from this board): the field wash,
+  // the scored-on goal's line, posts and crease flashing, the rings, the scorer's wedge sweep, and the
+  // puck fading (puckDeparture.opacity, its own group below) while its shards fly.
+  const puckDeparture = usePuckDeparture(lastScoredGoal)
 
   // ─── Coin flip (tip-off ceremony, 'coinFlip' mode only) ───────────────────────────────────
   // The shared CoinFlip (src/shared/coinFlip.tsx, Disc Hockey's too): by the time phase reaches
@@ -664,68 +539,8 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
     chevronFrame.setActive(isAimingSized)
   }, [phase, isIntercepting]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ─── Goal crease / score arcs ──────────────────────────────────────────────
-  // The crease doubles as the score meter: a half-circle outline bulging from each goal mouth
-  // into the field, sized to the goal itself (radius = half the goal width) - but instead of one
-  // continuous outline, it's split into `scoreToWin` equal arc segments (see computeGoalWedges),
-  // one per point needed to win, each with a small gap (WEDGE_GAP_DEG, inset symmetrically within
-  // its own slot) on either side so segments stay individually countable with no radial divider
-  // lines needed. An unscored segment stays a faint neutral stroke; a scored one lights up solid
-  // in that player's color - so the outline visibly builds up point by point and reads as a fully
-  // solid ring exactly when that player wins. Plain open arcs (Skia's addArc, not closed back to
-  // center) - no fill, just the outline itself, per the "just an outline" ask. Behind the arcs, a
-  // static ambient tint (p1CreaseFill/p2CreaseFill below) fills the same half-disc at low opacity
-  // - the ever-present "this is your goal" wash the crease always had, independent of score, that
-  // the arcs alone would otherwise have dropped.
-  const goalCreaseRadius = board.goalWidth / 2
-  const WEDGE_GAP_DEG = 5
-
-  // Player 1 always sits at the bottom (see board.ts's faceoffZoneCenters) - so p1's crease/
-  // wedges are the ones anchored at y+height-r/baseAngle 180, and p2's at y-r/baseAngle 0.
-  const p1CreaseFill = useMemo(() => {
-    const r = goalCreaseRadius
-    return Skia.PathBuilder.Make()
-      .addArc({ x: goalCX - r, y: y + height - r, width: r * 2, height: r * 2 }, 180, 180)
-      .close()
-      .detach()
-  }, [goalCX, y, height, goalCreaseRadius])
-
-  const p2CreaseFill = useMemo(() => {
-    const r = goalCreaseRadius
-    return Skia.PathBuilder.Make()
-      .addArc({ x: goalCX - r, y: y - r, width: r * 2, height: r * 2 }, 0, 180)
-      .close()
-      .detach()
-  }, [goalCX, y, goalCreaseRadius])
-
-  // Raw wedge angle data, memoized on its own (not just inline computeGoalWedges() calls) so the
-  // ScoreWedges instances below - which memoize their own SkPath building keyed on this exact array
-  // reference (see that component's own comment) - don't rebuild every render.
-  const p1WedgeAngles = useMemo(() => computeGoalWedges(scoreToWin, 180), [scoreToWin])
-  const p2WedgeAngles = useMemo(() => computeGoalWedges(scoreToWin, 0), [scoreToWin])
-
-  // Still built locally as SkPaths (not just left to the shared ScoreWedges component below) because
-  // WedgeFlashOverlay's own build-up sweep (see the goal-celebration render further down) needs to
-  // stroke a highlight over these exact same paths - ScoreWedges owns its paths internally and
-  // doesn't expose them, so the base wedge-outline rendering and the flash overlay can't both be
-  // driven off a single shared computation without this local copy.
-  const p1Wedges = useMemo(() => {
-    const r = goalCreaseRadius
-    return p1WedgeAngles.map(({ startAngle, sweepAngle }) =>
-      Skia.PathBuilder.Make()
-        .addArc({ x: goalCX - r, y: y + height - r, width: r * 2, height: r * 2 }, startAngle + WEDGE_GAP_DEG / 2, sweepAngle - WEDGE_GAP_DEG)
-        .detach()
-    )
-  }, [goalCX, y, height, goalCreaseRadius, p1WedgeAngles])
-
-  const p2Wedges = useMemo(() => {
-    const r = goalCreaseRadius
-    return p2WedgeAngles.map(({ startAngle, sweepAngle }) =>
-      Skia.PathBuilder.Make()
-        .addArc({ x: goalCX - r, y: y - r, width: r * 2, height: r * 2 }, startAngle + WEDGE_GAP_DEG / 2, sweepAngle - WEDGE_GAP_DEG)
-        .detach()
-    )
-  }, [goalCX, y, goalCreaseRadius, p2WedgeAngles])
+  // The creases, score wedges, zone lines, goal lines, walls and posts are every hockey's
+  // (src/shared/rink/RinkMarkings.tsx' GoalEnds, ZoneLines and GoalLines, 2026-12-05).
 
   // ─── Rink faceoff circles ─────────────────────────────────────────────────
   // Mostly decorative - colored (with a center dot, like a real rink's faceoff dot) in whichever
@@ -955,54 +770,6 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
   const p1SwipeFlashO = useDerivedValue(() => (1 - p1SwipeFlashProgress.value) * 0.9)
   const p2SwipeFlashO = useDerivedValue(() => (1 - p2SwipeFlashProgress.value) * 0.9)
 
-  // ─── Zone lines ───────────────────────────────────────────────────────────
-  // A rink's blue-line equivalent: a bold full-width bar, in each player's own color, sitting
-  // further out than the crease/faceoff circles but short of center - real blue lines sit about
-  // 70% of the way from the goal line to center ice, hence the 0.72 fraction. Unlike the goal
-  // crease/goal line (sized to the actual goal opening), this spans the full board width the
-  // way a real blue line spans the full rink, so it reads as "this whole zone is yours" rather
-  // than another marker for the goal itself.
-  const zoneLineFraction = 0.72
-  const p1ZoneLineY = y + height - (height / 2) * zoneLineFraction
-  const p2ZoneLineY = y + (height / 2) * zoneLineFraction
-
-  // ─── rink pocket perimeter (curved caps behind each goal, NOT a full rounded rectangle) ─────
-  // Two separate open subpaths (one per goal), each just an arc-line-arc "cap" - no vertical
-  // segments running down the sides at all, per explicit correction: the long straight sides
-  // rely on the device's own physical screen edge as the boundary, same as every other variant
-  // (see showWalls' own doc comment) - only the NEW curved geometry behind each goal has no
-  // existing screen-edge equivalent, so only that part needs to actually be drawn. Each cap
-  // starts and ends at the tangent point where a hypothetical straight side wall would begin
-  // (left/right, outerTop+cr or outerBottom-cr) - strokeCap='round' on the Path element below
-  // gives those loose ends a soft rounded finish rather than a hard cut, reading as "the curve
-  // originates there" rather than a wall that just stops.
-  // Built off the TRUE outer boundary (extended by behindGoalDepth - see computeBoardLayout), not
-  // board.y/height, so the curve sits back at the pocket's real depth rather than the front line.
-  // Uses the same Skia.PathBuilder.addArc API the goal-crease arcs above already use.
-  // No gap at the goal mouth itself - real rink boards are one unbroken curve behind the net; the
-  // goal crease arcs (p1Wedges/p2Wedges above) already mark where the goal is.
-  //
-  // Kept computed (not deleted) purely so SHOW_RINK_DEBUG_PERIMETER below still has real geometry
-  // to draw - normal play no longer renders it at all.
-  const rinkPerimeterPath = useMemo(() => {
-    if (board.cornerRadius <= 0) return null
-    const cr = board.cornerRadius
-    const outerTop = y - board.behindGoalDepth
-    const outerBottom = y + height + board.behindGoalDepth
-    const left = x
-    const right = x + width
-    return Skia.PathBuilder.Make()
-      .moveTo(left, outerTop + cr)
-      .addArc({ x: left, y: outerTop, width: cr * 2, height: cr * 2 }, 180, 90)
-      .lineTo(right - cr, outerTop)
-      .addArc({ x: right - cr * 2, y: outerTop, width: cr * 2, height: cr * 2 }, 270, 90)
-      .moveTo(right, outerBottom - cr)
-      .addArc({ x: right - cr * 2, y: outerBottom - cr * 2, width: cr * 2, height: cr * 2 }, 0, 90)
-      .lineTo(left + cr, outerBottom)
-      .addArc({ x: left, y: outerBottom - cr * 2, width: cr * 2, height: cr * 2 }, 90, 90)
-      .detach()
-  }, [board.cornerRadius, board.behindGoalDepth, x, y, width, height])
-
   // ─── Stick/paddle ─────────────────────────────────────────────────────────
   // Only ever RENDERED for 'pull'/'push' (see the render gates further down) - computed
   // unconditionally anyway (including for 'flick') since that's simpler than threading a
@@ -1146,18 +913,9 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             now topBleed higher up than board.y=0 used to assume. This Group is the one place that
             compensates; nothing below it needs to know the canvas got taller. */}
         <Group transform={[{ translateY: topBleed }]}>
-          {/* Goal crease background tint - see the useMemo above */}
-          <Group opacity={0.28}>
-            <Path path={p1CreaseFill} color={p1Color} />
-            <Path path={p2CreaseFill} color={p2Color} />
-          </Group>
-
-          {/* Score arcs - shared @tastic/sprites/hockey ScoreWedges (confirmed identical gap-shrunk
-            arc-per-wedge geometry, same WEDGE_GAP_DEG=5/2.5px stroke defaults); takes the raw wedge
-            angle data and builds/memoizes its own SkPaths, separately from the p1Wedges/p2Wedges
-            SkPath copies above (kept only for WedgeFlashOverlay's sake - see that useMemo's comment). */}
-          <ScoreWedges cx={goalCX} cy={y + height} radius={goalCreaseRadius} wedges={p1WedgeAngles} score={scores[0]} color={p1Color} unfilledColor={lineColor} />
-          <ScoreWedges cx={goalCX} cy={y} radius={goalCreaseRadius} wedges={p2WedgeAngles} score={scores[1]} color={p2Color} unfilledColor={lineColor} />
+          {/* The goal ends, the creases and their score wedges: every hockey's (src/shared/rink/
+            RinkMarkings.tsx' GoalEnds, 2026-12-05). */}
+          <GoalEnds x={x} y={y} width={width} height={height} goalWidth={board.goalWidth} scores={scores} scoreToWin={scoreToWin} p1Color={p1Color} p2Color={p2Color} lineColor={lineColor} />
 
           {/* Rink faceoff circles - see the comment above. The ring + center dot are permanent
             chrome, present in every state exactly alike (idle, pulsing, live) - only a background
@@ -1269,94 +1027,17 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             )
           })}
 
-          {/* Zone lines - see the comment above. Shared @tastic/sprites/hockey ZoneLine (confirmed
-            identical zoneLineFraction=0.72 geometry, same default 4px strokeWidth/0.5 opacity - two
-            calls, one per player's own line, rather than one shared wrapper Group, but the same
-            0.5-opacity result per line either way). */}
-          <ZoneLine x={x} width={width} y={p1ZoneLineY} color={p1Color} />
-          <ZoneLine x={x} width={width} y={p2ZoneLineY} color={p2Color} />
-
-          {/* Goal lines - full board width like a real rink's goal line, broken across the actual
-            goal opening (matching the perimeter walls' own gap below) so the line itself marks
-            exactly where the goal's edges are, staying at y/y+height always so it lines up with
-            the posts exactly like before. Color is the only thing that changes: each player's own
-            color when Settings.rink is on (a painted line in front of an open pocket - see
-            rinkPerimeterPath's own comment on why nothing else is drawn there), or plain wallColor
-            when rink is off (board.behindGoalDepth is exactly 0 then - see computeBoardLayout),
-            since with no pocket behind it this line IS the solid boundary a puck stops dead at,
-            and should read like the neutral perimeter walls elsewhere rather than a permeable
-            painted stripe. */}
-          <Line p1={vec(x, y)} p2={vec(goalAbsLeft, y)} color={board.behindGoalDepth === 0 ? wallColor : p2Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-          <Line p1={vec(goalAbsRight, y)} p2={vec(x + width, y)} color={board.behindGoalDepth === 0 ? wallColor : p2Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-          <Line p1={vec(x, y + height)} p2={vec(goalAbsLeft, y + height)} color={board.behindGoalDepth === 0 ? wallColor : p1Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-          <Line p1={vec(goalAbsRight, y + height)} p2={vec(x + width, y + height)} color={board.behindGoalDepth === 0 ? wallColor : p1Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-
-          {/* Goal door flash - fills in exactly the gap the two goal-line <Line>s above deliberately
-            leave open (goalAbsLeft..goalAbsRight), same y/strokeWidth as those lines so the crisp
-            core layer reads as "the goal line, right here" rather than a new element. Invisible at
-            rest until a real door hit snaps both layers on (see that effect above) - this is the
-            ONLY visual cue that the gap isn't actually open; without rink on there's no door to
-            hit (it's gated the same way stepPhysics gates the collision itself:
-            board.behindGoalDepth > 0). Glow layer (wide, low-opacity, burns off fast) renders
-            BEHIND the core layer (normal width, lingers much longer) so the bright burst reads as
-            sitting on top of the settling colored line, not the other way around. */}
-          {/* Shared @tastic/sprites/hockey GoalDoorFlash - confirmed byte-for-byte identical logic
-            (same COLOR_DECAY_MS=120/OPACITY_DECAY_MS=1200/GLOW_WIDTH_RATIO=4/GLOW_PEAK_OPACITY=0.55
-            internal constants as this app's own GOAL_DOOR_FLASH_* constants, same hot-white decay
-            peak color); the two-layer glow+core animation state (topGoalDoorColorT etc. above) now
-            lives inside the component itself. */}
-          {board.behindGoalDepth > 0 && <GoalDoorFlash leftX={goalAbsLeft} rightX={goalAbsRight} topY={y} bottomY={y + height} topColor={p2Color} bottomColor={p1Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} hitCount={goalDoorHitCount} hitSide={lastGoalDoorSide} />}
-
-          {/* Perimeter walls - same solid, neutral wallColor style as the center divider below (not
-            a themed/player color - the box itself is scaffolding, not a gameplay signal), so the
-            whole structure reads as one piece built from the same material. They sit flush
-            against the play field's boundary but extend outward from it (not inward, which would
-            eat into gameplay space).
-            The square-corner version (plain Rect, not RoundedRect - independently-rounded
-            segments left a small rounded notch where two walls met at a boundary corner instead
-            of a clean square joint) stays desktop-web only - see BoardProps' showWalls doc: on
-            every other platform the device's own physical screen edge already reads as that
-            boundary with zero gap, so drawing it again would be redundant.
-            'rink's curved boundary used to render on every platform unconditionally, but per
-            explicit feedback the pocket reads better with nothing drawn there at all - the puck
-            should just be able to go there, all the way to the device's own physical screen edge,
-            the same "no gap, no drawn line" treatment every other variant's straight boundary
-            already gets (see this comment's own note on showWalls above). SHOW_RINK_DEBUG_PERIMETER
-            flips the curve back on for anyone tuning cornerRadius/behindGoalDepth by eye. */}
-          {SHOW_RINK_DEBUG_PERIMETER && rinkPerimeterPath && <Path path={rinkPerimeterPath} style='stroke' strokeWidth={wallThickness} strokeCap='round' color={wallColor} />}
-          {showWalls && !rinkPerimeterPath && (
-            <>
-              <Rect x={x - wallThickness} y={y - wallThickness} width={wallThickness} height={height + wallThickness * 2} color={wallColor} />
-              <Rect x={x + width} y={y - wallThickness} width={wallThickness} height={height + wallThickness * 2} color={wallColor} />
-              <Rect x={x} y={y - wallThickness} width={goalAbsLeft - x} height={wallThickness} color={wallColor} />
-              <Rect x={goalAbsRight} y={y - wallThickness} width={x + width - goalAbsRight} height={wallThickness} color={wallColor} />
-              <Rect x={x} y={y + height} width={goalAbsLeft - x} height={wallThickness} color={wallColor} />
-              <Rect x={goalAbsRight} y={y + height} width={x + width - goalAbsRight} height={wallThickness} color={wallColor} />
-            </>
-          )}
-
-          {/* Obstacles - shared @tastic/sprites/shapes ObstacleRect (plain opaque Rect, confirmed
-            identical to this app's own prior inline render; strokeColor/opacity are LightCycles-only
-            options this app never sets). */}
-          {obstacles.map((obs, i) => (
-            <ObstacleRect key={i} x={obs.x} y={obs.y} width={obs.width} height={obs.height} color={wallColor} />
-          ))}
+          {/* The zone lines, the goal lines, the one-way door's flash, desktop walls, obstacles and the
+            goal posts: every hockey's (src/shared/rink/RinkMarkings.tsx' ZoneLines and GoalLines,
+            2026-12-05). */}
+          <ZoneLines x={x} y={y} width={width} height={height} p1Color={p1Color} p2Color={p2Color} />
+          <GoalLines x={x} y={y} width={width} height={height} goalLeft={goalAbsLeft} goalRight={goalAbsRight} cornerRadius={board.cornerRadius} behindGoalDepth={board.behindGoalDepth} wallThickness={wallThickness} showWalls={showWalls} obstacles={obstacles} goalPosts={goalPosts} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} p1Color={p1Color} p2Color={p2Color} wallColor={wallColor} />
 
           {/* Wall posts (rink-off only - see WallPost's own comment in types/index.ts) - small round
             pegs capping each divider/gauntlet-wall gap's edges, same neutral wallColor as the
             obstacles they cap (unlike goalPosts just below, which use a per-goal accent color). */}
           {wallPosts.map((post, i) => (
             <Circle key={i} cx={post.x} cy={post.y} r={post.radius} color={wallColor} />
-          ))}
-
-          {/* Goal posts (built for every variant now - see buildGoalPosts in utils/board.ts) - small
-            round pegs colored per-goal (see GoalPost's own comment in types/index.ts), not the
-            neutral wallColor every obstacle above gets. Shared @tastic/sprites/shapes GoalPost
-            component (confirmed byte-identical single filled Circle) - the goal-celebration flash's
-            own re-render of these same posts (below, in an animated SharedValue<string> color) stays
-            a plain Circle, since GoalPost's color prop is a plain string only. */}
-          {goalPosts.map((post, i) => (
-            <GoalPost key={i} x={post.x} y={post.y} radius={post.radius} color={post.player === 1 ? p1Color : p2Color} />
           ))}
 
           {/* Gravity wells */}
@@ -1369,7 +1050,7 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             wherever previewLengthPx reaches far enough to reveal it. */}
           <Group transform={puckShift}>{chevronPlacements.map((path, i) => path && <ChevronMark key={i} path={path} index={i} sweepPhase={chevronSweepPhase} color={activePlayerColor} fade={chevronFade(i, chevronPlacements.length)} />)}</Group>
 
-          {/* Phantom puck - a drag-distance indicator anchored at the exact point you first touched
+          {/* Phantom puck (src/shared/FlickAnchor.tsx, Disc Hockey's too) - a drag-distance indicator anchored at the exact point you first touched
             down (aim.startX/Y), distinct from the real puck below. Releasing back near it is
             releasing near your own start point, which already cancels the shot via MIN_SHOOT_DRAG
             in useGameState's shoot() - this is a pure visual for that existing rule, no
@@ -1380,12 +1061,7 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             anchor - showing this then would read as a static ghost drifting away from the real
             puck rather than a cancel-zone cue, so it's simply hidden for the isIntercepting case
             (the paddle/chevrons below still track the drag either way). */}
-          {phase === 'aiming' && aim && !isStick && (
-            <Group opacity={0.3}>
-              <Circle cx={aim.startX} cy={aim.startY} r={puckRadius} color='#000000' />
-              <Circle cx={aim.startX} cy={aim.startY} r={puckRadius} style='stroke' strokeWidth={2} color='#FFFFFF' />
-            </Group>
-          )}
+          {phase === 'aiming' && aim && !isStick && <FlickAnchor cx={aim.startX} cy={aim.startY} r={puckRadius} />}
 
           {/* Paddle - a solid rotated mallet head (see paddlePath above), not a ring: sits at the
             pulled-back finger position facing the puck while aiming, then swings in to strike the
@@ -1448,9 +1124,9 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             puck until it lands exactly where this would have rendered anyway (see its own
             comment), so drawing both at once would just double up two discs in different spots. */}
           {phase !== 'coinFlip' && (
-            // opacity={puckVisibleO} is a no-op (1) outside the goal-celebration window - see that
+            // opacity={puckDeparture.opacity} is a no-op (1) outside the goal-celebration window - see that
             // effect above - so this doesn't touch normal puck visibility at all.
-            <Group opacity={puckVisibleO} transform={puckTransform}>
+            <Group opacity={puckDeparture.opacity} transform={puckTransform}>
               {/* Puck glow - real game-phase-driven halo (isAimingSized/idle/interceptable), stays
                 app-local; not part of the shared Disc fill+ring below (see its own comment). Drawn
                 at (0, 0), as is the puck: the Group puts both where the puck is drawn. */}
@@ -1465,56 +1141,8 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             </Group>
           )}
 
-          {/* Goal celebration: board flash → goal line/post flash → expanding rings (unchanged) →
-            scorer's crease sweep. Placed after the puck/paddle so nothing else buries them. */}
-          {lastScoredGoal !== null && (
-            <>
-              <Group opacity={boardFlashO}>
-                <Rect x={x} y={y} width={width} height={height} color={celebColor} />
-              </Group>
-
-              <Group opacity={goalEdgeFlashT}>
-                {/* Crease half-circle light-up - the whole goalie box, not just the line/posts, per
-                  explicit request. Same path the resting ambient tint uses (p1CreaseFill/
-                  p2CreaseFill below) at the scored-on side - celebColor already picks that same
-                  side's defender color (see celebColor's own comment), so this just reuses it. A
-                  fresh overlay copy, not a change to the always-present dim tint underneath. */}
-                <Path path={lastScoredGoal === 'top' ? p2CreaseFill : p1CreaseFill} color={goalEdgeFlashColor} opacity={GOAL_CREASE_FLASH_PEAK_OPACITY} />
-                {lastScoredGoal === 'top' ? (
-                  <>
-                    <Line p1={vec(x, y)} p2={vec(goalAbsLeft, y)} color={goalEdgeFlashColor} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-                    <Line p1={vec(goalAbsRight, y)} p2={vec(x + width, y)} color={goalEdgeFlashColor} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-                  </>
-                ) : (
-                  <>
-                    <Line p1={vec(x, y + height)} p2={vec(goalAbsLeft, y + height)} color={goalEdgeFlashColor} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-                    <Line p1={vec(goalAbsRight, y + height)} p2={vec(x + width, y + height)} color={goalEdgeFlashColor} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-                  </>
-                )}
-                {goalPosts
-                  .filter((post) => post.player === (lastScoredGoal === 'top' ? 2 : 1))
-                  .map((post, i) => (
-                    <Circle key={i} cx={post.x} cy={post.y} r={post.radius} color={goalEdgeFlashColor} />
-                  ))}
-              </Group>
-
-              <CelebrationRings x={goalCX} y={celebCY} color={celebColor} baseRadius={puckRadius} maxExpansionRadius={board.goalWidth * 0.85} triggerKey={lastScoredGoal} />
-
-              {wedgeFlashScorer !== null &&
-                wedgeFlashNewIndex >= 0 &&
-                Array.from({ length: wedgeFlashNewIndex + 1 }, (_, i) => {
-                  const isFinal = i === wedgeFlashNewIndex
-                  return <WedgeFlashOverlay key={i} path={wedgeFlashScorer === 1 ? p1Wedges[i] : p2Wedges[i]} clockMs={wedgeFlashClockMs} startMs={i * wedgeFlashStepMs} durationMs={isFinal ? GOAL_WEDGE_FLASH_FINAL_MS : GOAL_WEDGE_FLASH_SEG_MS} peakOpacity={isFinal ? 1 : 0.65} color={wedgeFlashScorer === 1 ? p1Color : p2Color} blinkCount={isFinal ? GOAL_WEDGE_FLASH_FINAL_BLINKS : undefined} />
-                })}
-
-              {/* Puck departure burst - see the puckBurstProgress effect above. Shards fan out evenly
-                around the puck's own resting (x, y) at the moment it scored, in celebColor to tie
-                into the rest of the celebration's color language. */}
-              {Array.from({ length: PUCK_BURST_SHARD_COUNT }, (_, i) => (
-                <PuckShard key={i} cx={puck.x} cy={puck.y} angleRad={(i / PUCK_BURST_SHARD_COUNT) * Math.PI * 2} maxDist={puckBurstMaxDist} radius={puckBurstShardR} color={celebColor} progress={puckBurstProgress} />
-              ))}
-            </>
-          )}
+          {/* Goal celebration (src/shared/GoalCelebration.tsx), over the pieces so nothing buries it. */}
+          <GoalCelebration lastScoredGoal={lastScoredGoal} scores={scores} scoreToWin={scoreToWin} x={x} y={y} width={width} height={height} goalLeft={goalAbsLeft} goalRight={goalAbsRight} goalWidth={board.goalWidth} posts={goalPosts} puckRadius={puckRadius} scoredAt={lastScoredGoal !== null ? puck : null} burst={puckDeparture.burst} p1Color={p1Color} p2Color={p2Color} />
 
           {/* Coin flip - see the comment above. Topmost, so it draws over everything while it plays. */}
           <CoinFlip awaitingTap={coinFlipAwaitingTap} playing={phase === 'coinFlip' && coinFlipStarted} winner={currentPlayer} center={{ x: board.centerX, y: board.centerY }} landing={puck} puckRadius={puckRadius} p1Color={p1Color} p2Color={p2Color} wallColor={wallColor} />

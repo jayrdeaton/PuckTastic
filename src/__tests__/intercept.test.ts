@@ -56,6 +56,7 @@ function simulatingState(overrides: Partial<GameState> = {}): GameState {
     lastWellPolarity: null,
     goalDoorHitCount: 0,
     lastGoalDoorSide: null,
+    pocketDoorHit: null,
     faceoff: null,
     faceoffRound: 0,
     tripleTap: null,

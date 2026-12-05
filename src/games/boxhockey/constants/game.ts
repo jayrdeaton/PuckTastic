@@ -1,14 +1,8 @@
-import { ControlScheme, FrictionLevel, InterceptSpeed, PuckSizeLevel, ShotPreviewLength } from '@/games/boxhockey/types'
+import { ControlScheme, PuckSizeLevel, ShotPreviewLength } from '@/games/boxhockey/types'
 
-// Per-round puck deceleration tier (see types/index.ts's FrictionLevel and stepPhysics in
-// utils/physics.ts, where frictionFactor = FRICTION_LEVELS[level] ** dt). Closer to 1 means less
-// resistance, so the puck glides farther per shot. 'medium' is unchanged from the single fixed
-// FRICTION constant this replaces, so a round with no explicit choice plays identically to before.
-export const FRICTION_LEVELS: Record<FrictionLevel, number> = {
-  low: 0.992,
-  medium: 0.986,
-  high: 0.976
-}
+// Per-round puck deceleration tier, and how slow the puck must be before the receiving player may
+// steal it mid-slide: the hockeys' shared ice (src/shared/ice.ts, 2026-12-05).
+export { PUCK_FRICTION_LEVELS as FRICTION_LEVELS, MID_SLIDE_SPEED_THRESHOLDS as INTERCEPT_SPEED_THRESHOLDS } from '@/shared/ice'
 
 // How far the aim chevron trajectory preview reaches, as a fraction of board.width - see
 // ShotPreviewLength in types/index.ts and Board.tsx's chevron rendering. The board is much
@@ -26,7 +20,7 @@ export const WALL_RESTITUTION = 0.72
 export const MAX_SPEED = 22
 // A flick's power and the minimum drag and speed of any shot are shared with Disc Hockey
 // (src/shared/flick.ts, 2026-12-03).
-export { MAX_FLICK_VELOCITY, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG } from '@/shared/flick'
+export { MAX_FLICK_GESTURE_MS, MAX_FLICK_VELOCITY, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG } from '@/shared/flick'
 // One-pole exponential-smoothing factor applied to the live velocity reading stored on
 // AimIndicator.vx/vy - display-only (drives Board.tsx's live flick-preview direction/power while
 // aiming in 'flick' mode), since RNGH's raw per-frame velocity is noisy enough to jitter the
@@ -44,14 +38,6 @@ export const AIM_VELOCITY_SMOOTHING_ALPHA = 0.3
 // for the stick specifically (was MAX_DRAG_PIXELS) since 'flick' has its own separate, unrelated
 // power cap (MAX_FLICK_VELOCITY above).
 export const MAX_STICK_PULLBACK_PIXELS = 160
-// 'flick' scheme ONLY. A flick has to be a short, decisive gesture - real box hockey doesn't let
-// you "guide" the puck by holding the stick against it. If a flick drag is still live this long
-// after AIM_START (see game.tsx's flickGestureRef/auto-commit effect), it auto-commits using the
-// peak velocity already captured and the live drag distance at that instant, exactly as if
-// released right then - a genuine release before this always wins and is unaffected. Per explicit
-// user feedback: this should never read as the shot being rejected/unresponsive, only as it having
-// already fired off the swipe's own early energy. First-pass value, not yet verified by feel.
-export const MAX_FLICK_GESTURE_MS = 200
 
 // 'stick' scheme ONLY (see ControlScheme in types/index.ts and utils/stick.ts): the finger is the
 // stick blade, and the shot is whatever the contact gives. All first-pass values, tune by feel on a
@@ -123,21 +109,13 @@ export const GOAL_LINE_STROKE_WIDTH = 4
 // (buildWallPosts) - shared so both post styles read as the same kind of thing visually.
 export const WALL_POST_RADIUS_RATIO = 0.18
 export const STOP_THRESHOLD = 0.12
-// Per-round tier for the speed threshold useGameState.ts's AIM_START/STRIKE cases compare a live
-// puck speed against to decide whether the RECEIVING player can reach in and redirect a still-
-// coasting puck - see InterceptSpeed in types/index.ts. Deliberately separate from, and never
-// passed into, stepPhysics' own STOP_THRESHOLD (which still governs the puck's natural, no-one-
-// intervened stop unchanged). 'low' is exactly STOP_THRESHOLD - mathematically an empty intercept
-// window, since hypot(vx,vy) < STOP_THRESHOLD implies stepPhysics' own per-axis stopped check has
-// already fired on that same tick, so a round with no explicit choice behaves exactly as before.
-// 'medium'/'high' are first-pass values, not yet verified by feel - retune here if intercepting
-// feels too easy/hard to reach, or (see PHYSICS_STEP's own comment) if a hard-to-notice interval
-// distinguishing "eligible" from "not yet" turns out to matter for pacing.
-export const INTERCEPT_SPEED_THRESHOLDS: Record<InterceptSpeed, number> = {
-  low: STOP_THRESHOLD,
-  medium: 1.0,
-  high: 2.5
-}
+// INTERCEPT_SPEED_THRESHOLDS (shared, above) is what useGameState.ts's AIM_START/STRIKE cases compare
+// a live puck speed against to decide whether the RECEIVING player can reach in and redirect a still-
+// coasting puck (see InterceptSpeed in types.ts), and useAIOpponent's isInterceptEligible gives the
+// CPU the same window. Deliberately separate from, and never passed into, stepPhysics' own
+// STOP_THRESHOLD (which still governs the puck's natural, no-one-intervened stop unchanged). 'low' is
+// exactly STOP_THRESHOLD - mathematically an empty intercept window, since hypot(vx,vy) <
+// STOP_THRESHOLD implies stepPhysics' own per-axis stopped check has already fired on that same tick.
 export const SCORE_TO_WIN = 5
 export const STRIKE_DURATION_MS = 130
 
@@ -247,46 +225,8 @@ export const GOAL_DOOR_FLASH_OPACITY_DECAY_MS = 1200
 export const GOAL_DOOR_FLASH_GLOW_WIDTH_RATIO = 4
 export const GOAL_DOOR_FLASH_GLOW_PEAK_OPACITY = 0.55
 
-// Goal celebration "punch" - on top of the existing three expanding rings (which stay hardcoded
-// 850ms/160ms-stagger inline in Board.tsx, unchanged): a translucent full-board wash + a matching
-// goal-line/post flash and crease light-up (share GOAL_BOARD_FLASH_DECAY_MS), a staggered build-up
-// sweep through the scorer's own newly-lit crease wedges, and a puck fade/burst. All fire once per
-// goal off Board.tsx's existing useEffect(..., [lastScoredGoal]) and must fit inside game.tsx's
-// 1200ms 'scored' hold.
-export const GOAL_BOARD_FLASH_PEAK_OPACITY = 0.22
-export const GOAL_BOARD_FLASH_DECAY_MS = 350
-// Peak opacity of the scored-on goal's crease half-circle light-up (layered on top of its own
-// always-present 0.28 ambient tint - see p1CreaseFill/p2CreaseFill) - bright enough to read as
-// "lit up," short of a flat opaque disc that would hide the wedges/faceoff dots underneath it.
-export const GOAL_CREASE_FLASH_PEAK_OPACITY = 0.85
-
-// Wedge build-up sweep: each already-earned crease segment flashes in sequence, landing on the
-// just-earned one. GOAL_WEDGE_FLASH_STEP_MS is the per-step stagger; GOAL_WEDGE_SWEEP_BUDGET_MS
-// caps the total span of stagger alone so a long sweep (scoreToWin=10, worst case 9 steps)
-// compresses instead of scaling linearly - 9 steps at the 250ms budget is ~28ms/step, not 450ms.
-// The final (just-earned) segment blinks GOAL_WEDGE_FLASH_FINAL_BLINKS times (see
-// WedgeFlashOverlay's blinkCount) before settling on its resting solid color, rather than a single
-// decay like the earlier build-up steps - long enough (GOAL_WEDGE_FLASH_FINAL_MS) for each blink to
-// actually read. Total worst case: 9 * (250/9) + GOAL_WEDGE_FLASH_FINAL_MS ≈ 900ms, comfortably
-// inside 1200ms.
-export const GOAL_WEDGE_FLASH_STEP_MS = 50
-export const GOAL_WEDGE_SWEEP_BUDGET_MS = 250
-export const GOAL_WEDGE_FLASH_SEG_MS = 150
-export const GOAL_WEDGE_FLASH_FINAL_MS = 650
-export const GOAL_WEDGE_FLASH_FINAL_BLINKS = 3
-
-// Puck departure on a goal ("explode, or fade out, or something" per explicit request) - a short
-// grace delay (PUCK_SCORE_FADE_DELAY_MS) so the puck is still visible for the first beat of the
-// ring/flash burst before it disappears, not vanishing the instant the goal registers, then the
-// puck itself fades out (PUCK_SCORE_FADE_MS) while a small burst of shard particles (see
-// PuckShard in Board.tsx) flies outward from its resting position and fades over
-// PUCK_BURST_DURATION_MS. PUCK_BURST_MAX_DIST_RATIO is how far a shard travels, as a multiple of
-// puckRadius, before fully fading.
-export const PUCK_SCORE_FADE_DELAY_MS = 150
-export const PUCK_SCORE_FADE_MS = 300
-export const PUCK_BURST_DURATION_MS = 500
-export const PUCK_BURST_SHARD_COUNT = 8
-export const PUCK_BURST_MAX_DIST_RATIO = 4
+// The goal celebration's timings live with it in src/shared/GoalCelebration.tsx (every hockey's since
+// 2026-12-05).
 
 // Threshold (in CSS px) above which web is treated as "desktop" rather than phone-shaped - the
 // one context that fixes the board to BOARD_ASPECT_RATIO and draws the perimeter walls (see

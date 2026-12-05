@@ -8,6 +8,7 @@ import { computeAimVector, stepPhysics } from '@/games/boxhockey/utils/physics'
 import { clampBladeToBoard, isBladeClear, resolveStickContact } from '@/games/boxhockey/utils/stick'
 import { passesFlickShotGate } from '@/shared/flick'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
+import { countDoorHit, puckPocket } from '@/shared/rink/pocket'
 
 type Action =
   | { type: 'AIM_START'; x: number; y: number }
@@ -168,6 +169,7 @@ function makeInitialState(board: BoardLayout, tipoffMode: TipoffMode, coinFlipWi
     lastWellPolarity: null,
     goalDoorHitCount: 0,
     lastGoalDoorSide: null,
+    pocketDoorHit: null,
     faceoff: tipoffMode === 'faceoff' ? initialFaceoffState(faceoffZones, faceoffReadyGuess) : null,
     faceoffRound: 0,
     tripleTap: tipoffMode === 'tripleTap' ? initialTripleTapState() : null,
@@ -394,8 +396,7 @@ export function makeReducer(scoreToWin: number, tipoffMode: TipoffMode, friction
             // drifting back toward the front of the goal and settling right against the door.
             // Without this, that step would hit the early return above and silently never flash.
             // See physics.ts's own comment on goalDoorHit for what gates it.
-            goalDoorHitCount: result.goalDoorHit ? state.goalDoorHitCount + 1 : state.goalDoorHitCount,
-            lastGoalDoorSide: result.goalDoorHit ?? state.lastGoalDoorSide
+            ...countDoorHit(state, result.goalDoorHit, puckPocket(result, action.board))
           }
         }
 
@@ -409,8 +410,7 @@ export function makeReducer(scoreToWin: number, tipoffMode: TipoffMode, friction
             bounceCount: result.bounced ? state.bounceCount + 1 : state.bounceCount,
             wellEnterCount: result.enteredWell ? state.wellEnterCount + 1 : state.wellEnterCount,
             lastWellPolarity: result.enteredWell ?? state.lastWellPolarity,
-            goalDoorHitCount: result.goalDoorHit ? state.goalDoorHitCount + 1 : state.goalDoorHitCount,
-            lastGoalDoorSide: result.goalDoorHit ?? state.lastGoalDoorSide
+            ...countDoorHit(state, result.goalDoorHit, puckPocket(result, action.board))
           }
           if (swing.hit) return { ...state, ...counters, puck: { x: result.x, y: result.y, ...swing.hit }, interceptAim: null, currentPlayer: otherPlayer(state.currentPlayer) }
           return { ...state, ...counters, puck: result, interceptAim: swing.aim }
@@ -441,8 +441,10 @@ export function makeReducer(scoreToWin: number, tipoffMode: TipoffMode, friction
           bounceCount: result.bounced ? state.bounceCount + 1 : state.bounceCount,
           wellEnterCount: result.enteredWell ? state.wellEnterCount + 1 : state.wellEnterCount,
           lastWellPolarity: result.enteredWell ?? state.lastWellPolarity,
-          goalDoorHitCount: result.goalDoorHit ? state.goalDoorHitCount + 1 : state.goalDoorHitCount,
-          lastGoalDoorSide: result.goalDoorHit ?? state.lastGoalDoorSide
+          // The door counts once per pocket visit, as on the shared rink (src/shared/rink/pocket.ts,
+          // 2026-12-05): a puck rattling between the pocket's back wall and the door used to flash it
+          // on every lap.
+          ...countDoorHit(state, result.goalDoorHit, puckPocket(result, action.board))
         }
       }
 

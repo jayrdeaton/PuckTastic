@@ -1,3 +1,5 @@
+import { opponentActions } from '@tastic/shell'
+
 import { GUIDE_VERSION } from '@/games/boxhockey/constants/guide'
 import { selectGuideVersionSeen } from '@/games/boxhockey/redux/guideSlice'
 import { DEFAULT_SETTINGS, playerSettings } from '@/games/boxhockey/redux/settingsSlice'
@@ -41,10 +43,17 @@ describe("the pack store's storage key", () => {
   })
 
   it('reads its state back from pucktastic:root on the next launch', async () => {
-    const { store } = await launch({ 'pucktastic:root': rootBlob({ boxhockeyGuide: { versionSeen: GUIDE_VERSION }, opponent: { seatTwo: 'person' } }) })
+    const { store } = await launch({ 'pucktastic:root': rootBlob({ boxhockeyGuide: { versionSeen: GUIDE_VERSION }, opponent: { seatTwo: 'nobody' } }) })
 
     expect(selectGuideVersionSeen(store.getState())).toBe(GUIDE_VERSION)
-    expect(store.getState().opponent).toEqual({ seatTwo: 'person' })
+    expect(store.getState().opponent).toEqual({ seatTwo: 'nobody' })
+  })
+
+  // @tastic/shell 0.29 (Jay, 2026-12-05): a person in seat 2 lasts until the app closes.
+  it('opens with the CPU in seat 2 after a launch that saved a person there', async () => {
+    const { store } = await launch({ 'pucktastic:root': rootBlob({ opponent: { seatTwo: 'person' } }) })
+
+    expect(store.getState().opponent).toEqual({ seatTwo: 'cpu' })
   })
 
   // Only BoxHockey 1.0's own key is imported (see below); an older build's save, or another game's
@@ -114,13 +123,15 @@ describe('a BoxHockey 1.0 save', () => {
     const twoPlayer = { ...settings, gameMode: 'twoPlayer', controlScheme: { 1: 'pull', 2: 'push' } }
     const { store } = await launch({ 'boxhockey:root': oneZero({ settings: twoPlayer, profileSelection: { 1: 'sam', 2: 'riley' } }) })
     const state = root(store.getState())
+    // Seat 2's controls load for a person there (every launch opens on the CPU)
+    store.dispatch(opponentActions.setSeatTwo('person'))
 
     expect(state.boxhockeySettings).toEqual({ sam: { boardVariant: 'gravity', scoreToWin: 7 } })
     expect(state.boxhockeyControls).toEqual({ sam: 'stick', riley: 'push' })
     expect(playerSettings.select(store.getState())).toEqual({ ...DEFAULT_SETTINGS, boardVariant: 'gravity', scoreToWin: 7, controlScheme: { 1: 'stick', 2: 'push' } })
   })
 
-  it("moves 1.0's Edge Guard out of Box Hockey's settings, drops its Lock Orientation, and moves its last mode into seat 2", async () => {
+  it("moves 1.0's Edge Guard out of Box Hockey's settings, and drops its Lock Orientation and its last mode", async () => {
     const { store } = await launch({ 'boxhockey:root': oneZero() })
     const state = store.getState()
 
@@ -129,10 +140,10 @@ describe('a BoxHockey 1.0 save', () => {
     for (const field of ['gameMode', 'lockOrientation', 'lockedRotation', 'deferBottomEdgeGestures']) expect(root(state).boxhockeySettings['guest:1']).not.toHaveProperty(field)
   })
 
-  it('reads a 2 Player last mode as a person in seat 2', async () => {
+  it('opens with the CPU in seat 2 after a 2 Player last mode, as every launch does', async () => {
     const { store } = await launch({ 'boxhockey:root': oneZero({ settings: { ...settings, gameMode: 'twoPlayer' } }) })
 
-    expect(store.getState().opponent).toEqual({ seatTwo: 'person' })
+    expect(store.getState().opponent).toEqual({ seatTwo: 'cpu' })
   })
 
   it('saves the import under pucktastic:root and leaves the 1.0 save in place', async () => {
@@ -144,10 +155,10 @@ describe('a BoxHockey 1.0 save', () => {
   })
 
   it('is ignored once there is a pack save', async () => {
-    const { store } = await launch({ 'boxhockey:root': oneZero(), 'pucktastic:root': rootBlob({ opponent: { seatTwo: 'person' }, appSettings: { deferBottomEdgeGestures: false } }) })
+    const { store } = await launch({ 'boxhockey:root': oneZero(), 'pucktastic:root': rootBlob({ opponent: { seatTwo: 'nobody' }, appSettings: { deferBottomEdgeGestures: false } }) })
     const state = store.getState()
 
-    expect(state.opponent).toEqual({ seatTwo: 'person' })
+    expect(state.opponent).toEqual({ seatTwo: 'nobody' })
     expect(selectGuideVersionSeen(state)).toBe(0)
     // 1.0's Edge Guard (on) isn't applied over the pack save's.
     expect(state.appSettings).toEqual({ deferBottomEdgeGestures: false })

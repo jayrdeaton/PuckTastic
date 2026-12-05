@@ -2,10 +2,12 @@ import { useGameLoop } from '@tastic/core'
 import { useCallback, useEffect, useRef } from 'react'
 
 import { GOAL_SERVE_PAUSE_MS, MAX_PADDLE_SPEED, PADDLE_RECALL_SPEED, PADDLE_VELOCITY_SMOOTHING_FRAMES } from '@/games/airhockey/constants/game'
-import { BoardLayout, GameState, GoalSide, PaddleState, Player, PuckState } from '@/games/airhockey/types'
+import { BoardLayout, GameState, PaddleState, Player, PuckState } from '@/games/airhockey/types'
 import { centerPaddle, centerPuck, clampToOwnHalf, faceoffZoneCenter } from '@/games/airhockey/utils/board'
 import { applyPaddleCollision, clampPaddleSpeed, collidePuckWithFreePaddle, computePaddleVelocity, confinePaddle, stepFreePaddle, stepPhysics } from '@/games/airhockey/utils/physics'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
+import { countDoorHit, puckPocket } from '@/shared/rink/pocket'
+import { rescaleBody, useRinkResize } from '@/shared/rink/resize'
 
 // Where each player's mallet is headed: held to x, y (a finger, keys or the CPU), or let go of there
 // with the finger's velocity (`release`, px per 60 Hz frame), which the mallet slides on with once it
@@ -19,30 +21,11 @@ type PaddleTargets = Record<Player, PaddleTarget | null>
 
 type Action = { type: 'TICK'; board: BoardLayout; dt: number; targets: PaddleTargets } | { type: 'START' } | { type: 'GOAL_SERVE'; board: BoardLayout; zoneIndex: 0 | 1 } | { type: 'RESET'; board: BoardLayout } | { type: 'RESCALE'; prevBoard: BoardLayout; board: BoardLayout }
 
-// Puck/paddle positions are stored in absolute pixels tied to a specific BoardLayout, but board
-// itself can change at any moment - not just once at mount: useSafeAreaInsets/useOrientationState
-// both resolve asynchronously after game.tsx's first paint, a live browser/window resize can fire at
-// any time, and rotating the device mid-rally genuinely changes GoalAxis. Remaps a point by its
-// FRACTIONAL position within the old board's playing field onto the same fraction of the new
-// one (and scales velocity by the same ratio, so an in-flight puck's speed stays proportionally
-// consistent) - this is what actually keeps the puck/paddles sane across every one of those
-// cases, in every phase, rather than only patching the pre-game settling window.
-function rescalePoint<T extends { x: number; y: number; vx: number; vy: number }>(point: T, prevBoard: BoardLayout, board: BoardLayout): T {
-  // A degenerate zero-sized prevBoard (e.g. web's very first render, before hydration has a real
-  // window size to measure) has nothing sane to compute a fraction FROM - fall back to dead
-  // center rather than dividing by zero into NaN.
-  const degenerate = prevBoard.width <= 0 || prevBoard.height <= 0
-  const fx = degenerate ? 0.5 : (point.x - prevBoard.x) / prevBoard.width
-  const fy = degenerate ? 0.5 : (point.y - prevBoard.y) / prevBoard.height
-  const scaleX = degenerate ? 1 : board.width / prevBoard.width
-  const scaleY = degenerate ? 1 : board.height / prevBoard.height
-  return { ...point, x: board.x + fx * board.width, y: board.y + fy * board.height, vx: point.vx * scaleX, vy: point.vy * scaleY }
-}
-
-// A mallet's target, onto a resized board the same way (rescalePoint), its release velocity with it.
+// A mallet's target, onto a resized board the same way as the pieces (the shared rink's rescaleBody,
+// 2026-12-05), its release velocity with it.
 function rescaleTarget(target: PaddleTarget | null, prevBoard: BoardLayout, board: BoardLayout): PaddleTarget | null {
   if (target === null) return null
-  const point = rescalePoint({ x: target.x, y: target.y, vx: target.release?.vx ?? 0, vy: target.release?.vy ?? 0 }, prevBoard, board)
+  const point = rescaleBody({ x: target.x, y: target.y, vx: target.release?.vx ?? 0, vy: target.release?.vy ?? 0 }, prevBoard, board)
   return target.release ? { x: point.x, y: point.y, release: { vx: point.vx, vy: point.vy } } : { x: point.x, y: point.y }
 }
 
@@ -62,15 +45,6 @@ function makeInitialState(board: BoardLayout): GameState {
     pocketDoorHit: null,
     puckInPlay: false
   }
-}
-
-// The pocket the puck sits fully inside (entirely past that goal line), or null. The CPU's mallet
-// never goes back there, and a player's only around the net (confinePaddle), so one that stops there
-// is re-served (see TICK).
-function pocketSide(puck: PuckState, board: BoardLayout): GoalSide | null {
-  if (puck.y + board.puckRadius < board.y) return 'top'
-  if (puck.y - board.puckRadius > board.y + board.height) return 'bottom'
-  return null
 }
 
 // Commits one player's paddle from its raw target position into a real, velocity-bearing
@@ -143,13 +117,11 @@ export function makeReducer(scoreToWin: number, friction: number) {
         }
         const result = stepPhysics(puck, action.board, action.dt, friction)
 
-        // A puck rattling between a pocket's back wall and its one-way door hits the door again on
-        // every lap: only the first hit of each pocket visit counts (the stat and Board's flash).
-        const pocket = pocketSide(result, action.board)
-        const goalDoorHit = result.goalDoorHit !== state.pocketDoorHit ? result.goalDoorHit : null
-        const goalDoorHitCount = goalDoorHit ? state.goalDoorHitCount + 1 : state.goalDoorHitCount
-        const lastGoalDoorSide = goalDoorHit ?? state.lastGoalDoorSide
-        const pocketDoorHit = pocket === null ? null : (goalDoorHit ?? state.pocketDoorHit)
+        // Only the first door hit of each pocket visit counts (the stat and Board's flash). The CPU's
+        // mallet never goes into a pocket, and a player's only around the net (confinePaddle), so a
+        // puck that stops in one is re-served (below).
+        const pocket = puckPocket(result, action.board)
+        const { goalDoorHitCount, lastGoalDoorSide, pocketDoorHit } = countDoorHit(state, result.goalDoorHit, pocket)
 
         if (result.scored !== null) {
           const scores: [number, number] = [state.scores[0], state.scores[1]]
@@ -221,8 +193,8 @@ export function makeReducer(scoreToWin: number, friction: number) {
       case 'RESCALE':
         return {
           ...state,
-          puck: rescalePoint(state.puck, action.prevBoard, action.board),
-          paddles: { 1: rescalePoint(state.paddles[1], action.prevBoard, action.board), 2: rescalePoint(state.paddles[2], action.prevBoard, action.board) }
+          puck: rescaleBody(state.puck, action.prevBoard, action.board),
+          paddles: { 1: rescaleBody(state.paddles[1], action.prevBoard, action.board), 2: rescaleBody(state.paddles[2], action.prevBoard, action.board) }
         }
 
       default:
@@ -280,33 +252,26 @@ export function useGameState(board: BoardLayout, scoreToWin: number, friction: n
 
   useGameLoop((dt) => step({ type: 'TICK', board: boardRef.current, dt, targets: paddleTargetsRef.current }, dt), { enabled: state.phase === 'live' && !paused, maxDt: 2.5 })
 
-  // The initial state (makeInitialState(board), above) is only ever made ONCE,
-  // at this hook's very first mount - but `board` itself can change again at any later point too:
-  // useSafeAreaInsets/useOrientationState both resolve asynchronously after game.tsx's first paint, a
-  // live window resize can fire at any time, and rotating the device mid-rally genuinely changes
-  // GoalAxis. Rescaling on every board change (see rescalePoint above), not just while idle, is
-  // what actually keeps the puck/paddles' absolute-pixel positions sane across all of those -
-  // including the pre-game settling window, where it's simply invisible since nothing's moved yet.
-  const prevBoardRef = useRef(board)
-  useEffect(() => {
-    const prevBoard = prevBoardRef.current
-    if (board === prevBoard) return
-    prevBoardRef.current = board
-    // A degenerate zero-sized prevBoard (web's very first render, before hydration has a real
-    // window size to measure) can only ever be true right at mount - real gameplay can't have
-    // happened against a board with 0 width. Re-centering fresh (each point at its OWN correct
-    // spot) rather than fractionally rescaling from it is what actually matters here: rescalePoint
-    // treats a degenerate prevBoard as "everything was at the 0.5,0.5 fraction" (its own last-
-    // resort anti-NaN fallback), which would collapse the puck AND BOTH paddles onto the exact
-    // same center point instead of each landing at its own distinct starting position.
-    if (prevBoard.width <= 0 || prevBoard.height <= 0) {
+  const resetGame = useCallback(
+    (currentBoard: BoardLayout) => {
       paddleTargetsRef.current = { 1: null, 2: null }
-      dispatch({ type: 'RESET', board })
-      return
-    }
-    paddleTargetsRef.current = { 1: rescaleTarget(paddleTargetsRef.current[1], prevBoard, board), 2: rescaleTarget(paddleTargetsRef.current[2], prevBoard, board) }
-    dispatch({ type: 'RESCALE', prevBoard, board })
-  }, [board, dispatch])
+      dispatch({ type: 'RESET', board: currentBoard })
+    },
+    [dispatch]
+  )
+
+  // The initial state (makeInitialState(board), above) is only ever made once, at this hook's first
+  // mount, but the board can change again at any time: the pieces and the mallets' targets keep their
+  // places as fractions of the rink (the shared rink's useRinkResize, 2026-12-05), and a degenerate
+  // first board (the web's first render) starts the match over instead, each piece on its own spot.
+  const rescale = useCallback(
+    (prevBoard: BoardLayout, nextBoard: BoardLayout) => {
+      paddleTargetsRef.current = { 1: rescaleTarget(paddleTargetsRef.current[1], prevBoard, nextBoard), 2: rescaleTarget(paddleTargetsRef.current[2], prevBoard, nextBoard) }
+      dispatch({ type: 'RESCALE', prevBoard, board: nextBoard })
+    },
+    [dispatch]
+  )
+  useRinkResize(board, rescale, resetGame)
 
   // Owns the idle->live and goalScored->live pauses itself, rather than pushing timer bookkeeping
   // out to game.tsx - this is the game's own internal rhythm, not something the screen layer
@@ -324,14 +289,6 @@ export function useGameState(board: BoardLayout, scoreToWin: number, friction: n
     }
     return undefined
   }, [state.phase, paused, dispatch])
-
-  const resetGame = useCallback(
-    (currentBoard: BoardLayout) => {
-      paddleTargetsRef.current = { 1: null, 2: null }
-      dispatch({ type: 'RESET', board: currentBoard })
-    },
-    [dispatch]
-  )
 
   return { state, live, onStep, drawn, setPaddleTarget, releasePaddle, resetGame }
 }

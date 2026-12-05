@@ -1,26 +1,10 @@
-import { AchievementTier, tieredFamily } from '@tastic/achievements'
+import { tieredFamily } from '@tastic/achievements'
 
-import { AchievementDefinition, AiDifficulty, StatsState } from '@/games/airhockey/types'
+import { AchievementDefinition, StatsState } from '@/games/airhockey/types'
 import { getOverallTotals } from '@/games/airhockey/utils/statsEngine'
+import { beatCpuFamily } from '@/shared/hockeyStats'
 
 export { ACHIEVEMENT_TIER_COLORS } from '@tastic/achievements'
-
-const AI_DIFFICULTY_TIER: Record<AiDifficulty, AchievementTier> = { easy: 'bronze', medium: 'silver', hard: 'gold' }
-const AI_DIFFICULTY_LABEL: Record<AiDifficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' }
-
-// Three different predicates, not one value against three thresholds - hand-written, and with no
-// `progress`, since "40% of the way to beating Hard once" isn't a meaningful fraction.
-function beatCpuFamily(): AchievementDefinition[] {
-  const titles: Record<AiDifficulty, string> = { easy: 'Warmed Up', medium: 'Contender', hard: 'Table Legend' }
-  return (['easy', 'medium', 'hard'] as AiDifficulty[]).map((difficulty) => ({
-    id: `beat_cpu_${difficulty}`,
-    title: titles[difficulty],
-    description: `Beat the CPU on ${AI_DIFFICULTY_LABEL[difficulty]} difficulty.`,
-    tier: AI_DIFFICULTY_TIER[difficulty],
-    icon: 'robot',
-    isUnlocked: (stats: StatsState) => stats.vsCpu.byDifficulty[difficulty].wins >= 1
-  }))
-}
 
 export const ACHIEVEMENT_CATALOG: AchievementDefinition[] = [
   { id: 'first_game_played', title: 'Drop the Puck', description: 'Play your first match.', tier: 'bronze', icon: 'flag-checkered', isUnlocked: (stats) => getOverallTotals(stats).played >= 1 },
@@ -43,7 +27,7 @@ export const ACHIEVEMENT_CATALOG: AchievementDefinition[] = [
   ...tieredFamily<StatsState>({ id: 'win_margin', titles: { bronze: 'Comfortable', silver: 'Dominant', gold: 'Humiliating' }, description: (n) => `Win a match by ${n} goals or more.`, icon: 'chart-line', thresholds: { bronze: 3, silver: 5, gold: 7 }, value: (stats) => stats.bestWinMargin }),
   ...tieredFamily<StatsState>({ id: 'goal_door', titles: { bronze: 'Off the Post', silver: 'Rattled', gold: 'Woodwork Specialist' }, description: (n) => `Ring the goal door ${n} times.`, icon: 'door', thresholds: { bronze: 25, silver: 150, gold: 600 }, value: (stats) => stats.goalDoorHits }),
   ...tieredFamily<StatsState>({ id: 'cpu_streak', titles: { bronze: 'On a Roll', silver: 'Hot Streak', gold: 'Unstoppable' }, description: (n) => `Win ${n} matches in a row against the CPU.`, icon: 'fire', thresholds: { bronze: 3, silver: 5, gold: 10 }, value: (stats) => stats.vsCpu.bestWinStreak }),
-  ...beatCpuFamily(),
+  ...beatCpuFamily<StatsState>({ easy: 'Warmed Up', medium: 'Contender', hard: 'Table Legend' }),
   ...tieredFamily<StatsState>({ id: 'local_matches', titles: { bronze: 'Pass the Phone', silver: 'Couch Champion', gold: 'Living Room Legend' }, description: (n) => `Play ${n} local two-player matches.`, icon: 'account-multiple', thresholds: { bronze: 10, silver: 50, gold: 150 }, value: (stats) => stats.twoPlayer.played }),
   ...tieredFamily<StatsState>({ id: 'days_played', titles: { bronze: 'Regular Visitor', silver: 'Dedicated', gold: 'Devoted' }, description: (n) => `Play ${n} days in a row.`, icon: 'calendar-check', thresholds: { bronze: 3, silver: 14, gold: 30 }, value: (stats) => stats.bestDayStreak })
 ]

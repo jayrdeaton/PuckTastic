@@ -1,4 +1,4 @@
-import { DISC_FRICTION_LEVELS, EAGER_SPEED_THRESHOLDS, FRICTION_LEVELS } from '@/games/dischockey/constants/game'
+import { DISC_FRICTION_LEVELS, EAGER_SPEED_THRESHOLDS, FRICTION_LEVELS, MAX_DISC_SPEED } from '@/games/dischockey/constants/game'
 import { Action, makeInitialState, makeReducer } from '@/games/dischockey/hooks/useGameState'
 import { BoardLayout, GameState } from '@/games/dischockey/types'
 import { computeBoardLayout, discsOf, formation } from '@/games/dischockey/utils/board'
@@ -123,6 +123,33 @@ describe('Disc Hockey turns', () => {
     expect(eager.currentPlayer).toBe(2)
     expect(eager.mover).toBeNull()
     expect(slide(eager).currentPlayer).toBe(1)
+  })
+
+  it("aggressive lets the waiting side in on the slide's first frame, even after a full flick", () => {
+    const state = step(reducer(started(1), { type: 'FLICK', player: 1, disc: 1, vx: 0, vy: -MAX_DISC_SPEED }), EAGER_SPEED_THRESHOLDS.high)
+    expect(state.phase).toBe('simulating')
+    expect(state.mover).toBe(2)
+  })
+
+  it('alert lets the waiting side in sooner than it did (once nothing is faster than 5 px a frame)', () => {
+    let state = reducer(started(1), { type: 'FLICK', player: 1, disc: 1, vx: 8, vy: 0 })
+    let frames = 0
+    while (state.phase === 'simulating' && state.mover === null && frames < 600) {
+      state = step(state, EAGER_SPEED_THRESHOLDS.medium)
+      frames++
+    }
+    expect(state.mover).toBe(2)
+    expect(Math.max(...[state.puck, ...state.discs].map((b) => Math.hypot(b.vx, b.vy)))).toBeLessThan(5)
+    expect(frames).toBeLessThan(60)
+  })
+
+  it('once let in mid-slide, the waiting side stays in though a piece speeds back up past the line', () => {
+    let state = reducer(started(1), { type: 'FLICK', player: 1, disc: 1, vx: 4, vy: 0 })
+    state = step(state, EAGER_SPEED_THRESHOLDS.medium)
+    expect(state.mover).toBe(2)
+    // A knock (or anything) puts the puck back above Alert's 5 px a frame: still player 2's to take.
+    const faster = { ...state, puck: { ...state.puck, vx: 9, vy: 0 } }
+    expect(step(faster, EAGER_SPEED_THRESHOLDS.medium).mover).toBe(2)
   })
 
   it('the shot clock running out passes the turn, nothing moving, and only while that side is still to move', () => {

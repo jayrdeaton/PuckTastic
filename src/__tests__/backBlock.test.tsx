@@ -168,8 +168,10 @@ function sourceFiles(dir: string): string[] {
 }
 const DIALOG = /<ConfirmDialog\b[^>]*\btitle='(Quit Match\?|Paused)'[^>]*\/>/g
 
+// Since 2026-12-05 Quit Match? and Paused are one shared pair (src/shared/MatchOverlays.tsx' MatchDialogs),
+// each quitting with the onQuit a play screen hands it.
 describe('the play screens', () => {
-  const screens = sourceFiles(SRC).filter((file) => readFileSync(file, 'utf8').includes("title='Quit Match?'"))
+  const screens = sourceFiles(SRC).filter((file) => readFileSync(file, 'utf8').includes('<MatchDialogs '))
 
   it('are the four with a Quit Match?', () => {
     expect(screens.map((file) => relative(SRC, file)).sort()).toEqual([join('games', 'airhockey', 'PlayScreen.tsx'), join('games', 'boxhockey', 'PlayScreen.tsx'), join('games', 'dischockey', 'PlayScreen.tsx'), join('shared', 'paddleGame', 'PlayScreen.tsx')])
@@ -180,8 +182,12 @@ describe('the play screens', () => {
   })
 
   it('never quit Quit Match? or Paused with safeBack', () => {
-    const dialogs = screens.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(DIALOG)].map((match) => ({ file: relative(SRC, file), dialog: match[0] })))
-    expect(dialogs).toHaveLength(8)
-    expect(dialogs.filter(({ dialog }) => /safeBack/.test(dialog))).toEqual([])
+    const shared = readFileSync(join(SRC, 'shared', 'MatchOverlays.tsx'), 'utf8')
+    const dialogs = [...shared.matchAll(DIALOG)].map((match) => match[0])
+    expect(dialogs).toHaveLength(2)
+    expect(dialogs.filter((dialog) => /safeBack/.test(dialog))).toEqual([])
+    const uses = screens.flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/<MatchDialogs\b[^>]*\/>/g)].map((match) => match[0]))
+    expect(uses).toHaveLength(4)
+    expect(uses.filter((use) => /safeBack/.test(use))).toEqual([])
   })
 })

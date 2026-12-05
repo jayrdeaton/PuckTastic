@@ -768,8 +768,10 @@ describe('computeTrajectory - post bounces stay close to what stepPhysics actual
     expect(errorPx).toBeLessThan(r)
 
     // Coherence guard against the exact failure mode quoted above: a straight-down approach (vx=0
-    // throughout, so x is fixed) must never predict the puck moving BACKWARD in y before the bounce.
-    for (let i = 1; i < traj.length; i++) {
+    // throughout, so x is fixed) must never predict the puck moving BACKWARD in y before the bounce,
+    // nor on the glance off the post (still heading down). Later bounces may send it back up: on the
+    // slicker ice since 2026-12-05 it reaches the center divider and comes back.
+    for (let i = 1; i <= 2; i++) {
       expect(traj[i].y).toBeGreaterThanOrEqual(traj[i - 1].y - 1) // -1px slack for float rounding
     }
   })

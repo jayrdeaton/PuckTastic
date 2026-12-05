@@ -4,37 +4,14 @@ import { useCallback, useMemo } from 'react'
 
 import { LOADOUT_SHARED_CONTROLS_IDS, LoadoutSharedControls } from '@/games/dischockey/components/LoadoutSharedControls'
 import { DEFAULT_SETTINGS, playerSettings } from '@/games/dischockey/redux/settingsSlice'
-import { AiDifficulty, DiscSizeLevel, EagerLevel, FrictionLevel, PuckSizeLevel } from '@/games/dischockey/types'
-
-const RINK_OPTION: MenuOption<'on'> = { value: 'on', label: 'Rink', description: 'Rounded corners + net pocket', icon: 'rounded-corner' }
-
-const FRICTION_OPTIONS: MenuOption<FrictionLevel>[] = [
-  { value: 'high', label: 'Slow', description: 'Everything stops quickly', icon: 'speedometer-slow' },
-  { value: 'medium', label: 'Medium', description: 'Standard glide', icon: 'speedometer-medium' },
-  { value: 'low', label: 'Fast', description: 'Everything glides farther', icon: 'speedometer' }
-]
-
-const PUCK_SIZE_OPTIONS: MenuOption<PuckSizeLevel>[] = [
-  { value: 'small', label: 'Small', description: 'Narrower goals, harder to score', icon: 'circle-small' },
-  { value: 'medium', label: 'Medium', description: 'Standard size', icon: 'circle-medium' },
-  { value: 'large', label: 'Large', description: 'Wider goals, easier to score', icon: 'circle-outline' }
-]
+import { AiDifficulty, DiscSizeLevel } from '@/games/dischockey/types'
+import { AI_DIFFICULTY_OPTIONS, FRICTION_OPTIONS, MID_SLIDE_OPTIONS, pickRandom, RINK_OPTION, RINK_PUCK_SIZE_OPTIONS, SCORE_TO_WIN_OPTIONS } from '@/shared/hockeyOptions'
 
 const DISC_SIZE_OPTIONS: MenuOption<DiscSizeLevel>[] = [
   { value: 'small', label: 'Small', description: 'More room around the discs', icon: 'circle-small' },
   { value: 'medium', label: 'Medium', description: 'Standard size', icon: 'circle-medium' },
   { value: 'large', label: 'Large', description: 'Bigger discs, easier to block', icon: 'circle-outline' }
 ]
-
-// Box Hockey's slap shot (its INTERCEPT_SPEED_OPTIONS), for the waiting side (Jay, 2026-12-03).
-const EAGER_OPTIONS: MenuOption<EagerLevel>[] = [
-  { value: 'low', label: 'Patient', description: 'Wait until everything stops', icon: 'timer-sand-full' },
-  { value: 'medium', label: 'Alert', description: 'Jump in on a slow slide', icon: 'hand-back-right-outline' },
-  { value: 'high', label: 'Aggressive', description: 'Flick while it’s still gliding', icon: 'lightning-bolt' }
-]
-
-// "First to N" under the Match rules title, as Box Hockey's.
-const SCORE_TO_WIN_OPTIONS: MenuOption<number>[] = [3, 5, 7, 10].map((value) => ({ value, label: `First to ${value}` }))
 
 // Seconds a person has to flick on their turn before it passes, 0 for none (the default, Jay 2026-12-03).
 const SHOT_CLOCK_OPTIONS: MenuOption<number>[] = [
@@ -43,16 +20,6 @@ const SHOT_CLOCK_OPTIONS: MenuOption<number>[] = [
   { value: 10, label: '10 Seconds', description: 'Keep it moving', icon: 'timer-outline' },
   { value: 5, label: '5 Seconds', description: 'Flick fast', icon: 'timer-alert-outline' }
 ]
-
-const AI_DIFFICULTY_OPTIONS: MenuOption<AiDifficulty>[] = [
-  { value: 'easy', label: 'Easy', icon: 'emoticon-happy-outline' },
-  { value: 'medium', label: 'Medium', icon: 'emoticon-neutral-outline' },
-  { value: 'hard', label: 'Hard', icon: 'emoticon-devil-outline' }
-]
-
-function pickRandom<T>(options: readonly { value: T }[]): T {
-  return options[Math.floor(Math.random() * options.length)].value
-}
 
 // Disc Hockey's part of the shared loadout: its match options and the CPU's difficulty. Flick is the
 // only control style so far, so there's no per-seat control picker.
@@ -63,9 +30,9 @@ export function useLoadout(mode: RoundMode): GameLoadout {
     setSettings({
       rink: Math.random() < 0.5,
       friction: pickRandom(FRICTION_OPTIONS),
-      puckSize: pickRandom(PUCK_SIZE_OPTIONS),
+      puckSize: pickRandom(RINK_PUCK_SIZE_OPTIONS),
       discSize: pickRandom(DISC_SIZE_OPTIONS),
-      eager: pickRandom(EAGER_OPTIONS),
+      eager: pickRandom(MID_SLIDE_OPTIONS),
       scoreToWin: pickRandom(SCORE_TO_WIN_OPTIONS),
       shotClock: pickRandom(SHOT_CLOCK_OPTIONS),
       ...(mode === 'vsCpu' ? { aiDifficulty: pickRandom(AI_DIFFICULTY_OPTIONS) } : {})
@@ -86,9 +53,10 @@ export function useLoadout(mode: RoundMode): GameLoadout {
   }, [setSettings, mode])
 
   const options = useCallback(
-    ({ host, accentColor, mutedColor, onAccentColor, dark, onRandomize, onReset }: LoadoutOptionsProps) => (
+    ({ host, compact, accentColor, mutedColor, onAccentColor, dark, onRandomize, onReset }: LoadoutOptionsProps) => (
       <LoadoutSharedControls
         host={host}
+        compact={compact}
         rink={settings.rink}
         rinkOption={RINK_OPTION}
         onRinkChange={(value) => setSettings({ rink: value })}
@@ -96,13 +64,13 @@ export function useLoadout(mode: RoundMode): GameLoadout {
         frictionOptions={FRICTION_OPTIONS}
         onFrictionChange={(value) => setSettings({ friction: value })}
         puckSize={settings.puckSize}
-        puckSizeOptions={PUCK_SIZE_OPTIONS}
+        puckSizeOptions={RINK_PUCK_SIZE_OPTIONS}
         onPuckSizeChange={(value) => setSettings({ puckSize: value })}
         discSize={settings.discSize}
         discSizeOptions={DISC_SIZE_OPTIONS}
         onDiscSizeChange={(value) => setSettings({ discSize: value })}
         eager={settings.eager}
-        eagerOptions={EAGER_OPTIONS}
+        eagerOptions={MID_SLIDE_OPTIONS}
         onEagerChange={(value) => setSettings({ eager: value })}
         scoreToWin={settings.scoreToWin}
         scoreToWinOptions={SCORE_TO_WIN_OPTIONS}

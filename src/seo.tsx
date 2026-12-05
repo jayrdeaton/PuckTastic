@@ -12,7 +12,7 @@ import { games, pack } from '@/pack'
 // it is the same in every pack on games.infinitetoken.com.
 
 /** What the pack is, in search results and link previews: its games by name, which is what people search for */
-export const PACK_DESCRIPTION = 'Five tabletop puck games in one: Box Hockey, Air Hockey, Paddles, Breaker and Disc Hockey. Play the CPU or a friend across the table, free in your browser with no ads.'
+export const PACK_DESCRIPTION = 'Five tabletop puck games in one: Box Hockey, Air Hockey, Disc Hockey, Paddles and Breaker. Play the CPU or a friend across the table, free in your browser with no ads.'
 /** What a game's page adds after the game's blurb */
 export const GAME_DESCRIPTION = 'One of five tabletop puck games in PuckTastic, free in your browser with no ads.'
 /** The pack's name in its home page's title */

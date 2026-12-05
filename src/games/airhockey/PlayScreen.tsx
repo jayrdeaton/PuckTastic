@@ -1,14 +1,11 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { useKeepAwake } from '@rific/core'
-import { Button, useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
-import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { rotateInsets, useBackgroundPause, useOrientationState } from '@tastic/core'
-import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
-import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles } from '@tastic/shell'
+import { useQuitConfirmation } from '@tastic/hud'
+import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering } from '@tastic/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
-import { Icon, Text } from 'react-native-paper'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch } from 'react-redux'
 import type { Action, Dispatch } from 'redux'
@@ -24,12 +21,12 @@ import { DEFAULT_SETTINGS } from '@/games/airhockey/redux/settingsSlice'
 import { GameMode, GoalAxis, Player } from '@/games/airhockey/types'
 import { computeBoardLayout, computeLocalContainerSize } from '@/games/airhockey/utils/board'
 import { seatResultSpots } from '@/games/airhockey/utils/seatResultSpots'
-import { ConfirmDialog, MatchChips, SettingsDialog } from '@/shared/matchChrome'
+import { MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
+import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
-import { useGameSound } from '@/shared/useGameSound'
-import { SEAT_TOAST_STACKS, useUnlockToasts } from '@/shared/useUnlockToasts'
+import { useMatchFeedback } from '@/shared/useMatchFeedback'
 
 // Converts a point expressed in the board's own LOCAL coordinate space (the same frame board.x/y
 // lives in) into a real, absolute screen position - mirrors Pong's own localToScreen exactly (see
@@ -56,8 +53,6 @@ function localToScreen(localX: number, localY: number, containerWidth: number, c
 }
 
 // Vs CPU has one human, seat 1.
-const SEATS: readonly Player[] = [1, 2]
-const SOLO_SEATS: readonly Player[] = [1]
 
 export default function GameScreen() {
   // Committed once by the loadout when every human player readied up (see the shell's
@@ -68,9 +63,7 @@ export default function GameScreen() {
   const { mode, settings: roundSettings } = useActiveRound('airhockey', DEFAULT_SETTINGS)
   const dispatch = useDispatch<Dispatch<Action>>()
   const { recordMatchOutcome } = useGameStats()
-  const { profiles, lastSelected } = useProfiles()
   const { clear: clearToasts } = useToast()
-  const showUnlockToasts = useUnlockToasts()
   const scoreToWin = roundSettings.scoreToWin
   const friction = FRICTION_LEVELS[roundSettings.friction]
   const puckSize = roundSettings.puckSize
@@ -208,78 +201,14 @@ export default function GameScreen() {
 
   const { dark, colors: themeColors } = useAutoPaperTheme()
   const bg = dark ? '#000000' : '#FFFFFF'
-  // The Game Over card and the dialogs' score lines sit on @tastic/hud's OverlayCard, so their text
-  // takes its theme colors rather than this screen's literal black/white.
-  // Quit's outlined label is cardFg, the card's own text color, not Paper's default (the theme's
-  // primary), so neither seat's card shows another seat's color (Jay, 2026-10-20).
-  const { fg: cardFg, fgMuted } = useOverlayCardColors()
-
   const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
   const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
-  const loser: Player = winner === 1 ? 2 : 1
 
-  const vibration = useVibration()
-  const vibrationRef = useRef(vibration)
-  useEffect(() => {
-    vibrationRef.current = vibration
-  })
-
-  const playBounce = useGameSound(require('../../../assets/sounds/bounce.wav'))
-  const playGoal = useGameSound(require('../../../assets/sounds/goal.wav'))
-  const playWin = useGameSound(require('../../../assets/sounds/win.wav'))
-  const soundRef = useRef({ playBounce, playGoal, playWin })
-  useEffect(() => {
-    soundRef.current = { playBounce, playGoal, playWin }
-  })
-
-  const firstBounceRender = useRef(true)
-  useEffect(() => {
-    if (firstBounceRender.current) {
-      firstBounceRender.current = false
-      return
-    }
-    vibrationRef.current.short()
-    soundRef.current.playBounce()
-  }, [bounceCount])
-
-  const prevScoresRef = useRef(scores)
-  useEffect(() => {
-    const [prevP1, prevP2] = prevScoresRef.current
-    prevScoresRef.current = scores
-    if (scores[0] !== prevP1 || scores[1] !== prevP2) {
-      vibrationRef.current.notification()
-      soundRef.current.playGoal()
-    }
-  }, [scores])
-
-  const prevPhaseRef = useRef(phase)
-  useEffect(() => {
-    if (prevPhaseRef.current !== 'gameOver' && phase === 'gameOver') {
-      soundRef.current.playWin()
-      // Recorded on the transition rather than in the reducer, which runs every physics step and
-      // has no notion of "this is new". prevPhaseRef guards a re-run from any other dep changing.
-      const matchWinner: Player = scores[0] >= scoreToWin ? 1 : 2
-      const profileIds = { 1: lastSelected[1] ?? undefined, 2: aiPlayer === null ? (lastSelected[2] ?? undefined) : undefined }
-      const result = recordMatchOutcome({ winner: matchWinner, scores: [scores[0], scores[1]], goalDoorHits: goalDoorHitCount }, { gameMode, aiDifficulty, profileIds })
-      if (aiPlayer === null) {
-        // Genuine two-seat pass-and-play: each seat's unlocks are toasts on that seat's own stack,
-        // in their half of the screen and turned to face them (SeatToasters, on seatSpots), so a
-        // player at the opposite end of the table (the far side of a portrait/vertical-goalAxis
-        // hold, same as real air hockey) reads their own the right way up, and players side by side
-        // each read theirs on their own side. The winner's seat also gets the device-wide unlocks
-        // that are really its own (all of them for a guest, only scope: 'device' ones for a profile;
-        // see @tastic/achievements' broadcastDeviceUnlocks). The loser gets only its own (audit F037).
-        const broadcast = broadcastDeviceUnlocks(SEATS, result.profiles, result.device, profileIds, { winners: [matchWinner] })
-        showUnlockToasts(broadcast, SEATS, { 1: profiles.find((p) => p.id === profileIds[1])?.name, 2: profiles.find((p) => p.id === profileIds[2])?.name }, SEAT_TOAST_STACKS)
-      } else {
-        // vsCpu only ever has one human perspective (seat 1) to address - the shared, screen-fixed
-        // toast is fine here.
-        showUnlockToasts(broadcastDeviceUnlocks(SOLO_SEATS, result.profiles, result.device, profileIds), SOLO_SEATS, { 1: profiles.find((p) => p.id === profileIds[1])?.name })
-      }
-    }
-    prevPhaseRef.current = phase
-  }, [phase, scores, scoreToWin, aiPlayer, aiDifficulty, goalDoorHitCount, lastSelected, gameMode, recordMatchOutcome, profiles, showUnlockToasts])
+  // A wall bounce, a goal and game over (the fanfare, the match recorded with its goal-door hits, its
+  // unlocks toasted): every hockey's (src/shared/useMatchFeedback.ts, 2026-12-05).
+  const recordMatch = useCallback((winner: Player, profileIds: { 1?: string; 2?: string }) => recordMatchOutcome({ winner, scores: [scores[0], scores[1]], goalDoorHits: goalDoorHitCount }, { gameMode, aiDifficulty, profileIds }), [recordMatchOutcome, scores, goalDoorHitCount, gameMode, aiDifficulty])
+  useMatchFeedback({ phase, scores, scoreToWin, bounceCount, twoPlayer: aiPlayer === null, record: recordMatch })
 
   // ─── Floating UI placement ─────────────────────────────────────────────────
   // localToScreen's containerWidth/Height MUST be localSize.width/height (the pre-rotation
@@ -290,20 +219,14 @@ export default function GameScreen() {
   // tall window sits face to face, so they go to the side edges at the rink's center line, between
   // the players; anywhere else, the window's top corners. Hidden while the puck is live.
   const faceToFace = humanPlayers.length === 2 && rotationDeg === 0
-  const centerLineY = localToScreen(board.x, board.y + board.height / 2, localSize.width, localSize.height, screenCenterX, screenCenterY, rotationDeg).y
+  // The rink's center on screen: the chips' center line, and where 2 Player's halves (its Game Over
+  // cards and unlock toasts) meet, the rink's own center line rather than the window's middle.
+  const rinkCenter = localToScreen(board.x + board.width / 2, board.y + board.height / 2, localSize.width, localSize.height, screenCenterX, screenCenterY, rotationDeg)
 
   // Memoized, as are the dialogs' callbacks, so the chips and dialogs skip the renders play makes (see
   // shared/matchChrome.ts).
-  const progressMessage = useMemo(
-    () => (
-      <>
-        <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-        <Text style={{ color: fgMuted }}> - </Text>
-        <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-      </>
-    ),
-    [scores, playerColor, fgMuted]
-  )
+  const scoreLine = useScoreLine(scores, playerColor)
+  const playAgain = useCallback(() => resetGame(board), [resetGame, board])
   const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
   const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   return (
@@ -328,7 +251,7 @@ export default function GameScreen() {
           player 1 (local bottom) on the screen's RIGHT, '-90deg' puts them on the LEFT. */}
       <View style={[styles.viewport, { width, height }]}>
         <View style={[styles.localContainer, { width: localSize.width, height: localSize.height }, rotationDeg !== 0 && { transform: [{ rotate: `${rotationDeg}deg` }] }]}>
-          <Board board={board} drawn={drawn} phase={phase} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} showWalls={desktopBoard} turned={rotationDeg !== 0} />
+          <Board board={board} drawn={drawn} phase={phase} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} showWalls={desktopBoard} turned={rotationDeg !== 0} />
           {/* Zones themselves still live inside this same rotated container - DOM/native hit-
               testing needs their rotated screen footprint to correctly decide WHICH zone a touch
               landed on; only the resulting coordinate VALUE (screenToLocal, using
@@ -345,49 +268,20 @@ export default function GameScreen() {
       {/* Game Over overlay - upright whatever the rink's turn.
           2 Player gets one card per seat instead, each in that player's half and turned to face
           them (SeatResultCards); this single card is Vs CPU's. */}
-      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} onPlayAgain={() => resetGame(board)} onQuit={safeBack} />}
+      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={rinkCenter} onPlayAgain={playAgain} onQuit={safeBack} />}
 
       {/* 2 Player's unlock toasts, a Toaster per seat in that seat's half, turned to face it (see
       the gameOver effect above); every other toast stays on the app's main Toaster (_layout.tsx). */}
-      {aiPlayer === null && <SeatToasters spots={seatSpots} />}
-      {phase === 'gameOver' && aiPlayer !== null && (
-        <OverlayBackdrop style={styles.resultBackdrop}>
-          <OverlayCard style={styles.resultCard}>
-            <Icon source='trophy' size={64} color={playerColor[winner]} />
-            <Text variant='headlineLarge' style={[styles.overlayTitle, { color: playerColor[winner], fontFamily: MONO_FONT }]}>
-              Wins!
-            </Text>
-            <Text variant='bodyLarge' style={[styles.overlayScore, { fontFamily: MONO_FONT }]}>
-              <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-              <Text style={{ color: fgMuted }}> - </Text>
-              <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-            </Text>
-            {/* hud's action row, as in ConfirmDialog: Quit (outlined) on the left, Play Again (filled) on the right, side by side (Jay, 2026-10-20). */}
-            <View style={overlayActionStyles.actions}>
-              <Button mode='outlined' onPress={safeBack} style={overlayActionStyles.actionButton} textColor={cardFg}>
-                Quit
-              </Button>
-              <Button mode='contained' onPress={() => resetGame(board)} style={overlayActionStyles.actionButton} buttonColor={playerColor[loser]} textColor={playerOnColor[loser]}>
-                Play Again
-              </Button>
-            </View>
-          </OverlayCard>
-        </OverlayBackdrop>
-      )}
+      {aiPlayer === null && <SeatToasters spots={seatSpots} split={rinkCenter} />}
+      {phase === 'gameOver' && aiPlayer !== null && <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={playAgain} onQuit={safeBack} />}
 
-      {/* Quit confirmation - now the fleet-shared @tastic/hud ConfirmDialog rather than a hand-
-      rolled overlay, always upright.
-      Trades this dialog's previous secondary-accent Quit button and MONO_FONT styling for the
-      shared component's primary accent and default font - an accepted trade-off. */}
-      <ConfirmDialog visible={confirmVisible} title='Quit Match?' message={progressMessage} confirmLabel='Quit' cancelLabel='Cancel' icon='alert-circle-outline' destructive={false} onConfirm={quitMatch} onCancel={cancelBack} />
-      {/* Shown when the app comes back from the background mid-match (see useBackgroundPause above):
-      play stays frozen until Resume, so a match never restarts before the player is back and ready. */}
-      <ConfirmDialog visible={backgroundPaused} title='Paused' message={progressMessage} confirmLabel='Resume' cancelLabel='Quit' icon='pause-circle-outline' destructive={false} onConfirm={resume} onCancel={quitMatch} />
+      {/* Quit Match? and Paused (src/shared/MatchOverlays.tsx), always upright. */}
+      <MatchDialogs scoreLine={scoreLine} confirmVisible={confirmVisible} onQuit={quitMatch} onCancel={cancelBack} paused={backgroundPaused} onResume={resume} />
 
       {/* Back + settings: the shell's MatchChips (see faceToFace above). Up until the puck is in play:
       through every faceoff, until a paddle first strikes the puck (puckInPlay), so there's time to
       back out or open Settings before play starts. */}
-      <MatchChips playing={phase === 'live' && puckInPlay} faceToFace={faceToFace} centerLineY={centerLineY} onBack={requestBack} onSettings={openSettings} />
+      <MatchChips playing={phase === 'live' && puckInPlay} faceToFace={faceToFace} centerLineY={rinkCenter.y} onBack={requestBack} onSettings={openSettings} />
 
       <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />
     </View>
@@ -401,12 +295,8 @@ const styles = StyleSheet.create({
   // (0,0) instead, which is what silently put the whole board off-center before this was caught
   // in the browser preview).
   localContainer: {},
-  overlayScore: {},
-  overlayTitle: { fontWeight: 'bold' },
   // The single Game Over card, as ConfirmDialog's: room from the screen's edges, and the card's full
   // width allowance (OverlayCard's maxWidth, 360) so its action row has room to sit side by side.
-  resultBackdrop: { paddingHorizontal: 24 },
-  resultCard: { width: '100%' },
   root: { flex: 1 },
   viewport: { alignItems: 'center', justifyContent: 'center', left: 0, position: 'absolute', top: 0 }
 })

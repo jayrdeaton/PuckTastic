@@ -31,7 +31,8 @@ const AI_DIFFICULTY_OPTIONS: MenuOption<AiDifficulty>[] = [
   { value: 'hard', label: 'Hard', icon: 'emoticon-devil-outline' }
 ]
 
-const TILT_CONTROL_OPTION: MenuOption<'tiltControl'> = { value: 'tiltControl', label: 'Tilt Control', icon: 'screen-rotation' }
+// The description is the switch row's caption in the one-person list (and the dial's menu row's).
+const TILT_CONTROL_OPTION: MenuOption<'tiltControl'> = { value: 'tiltControl', label: 'Tilt Control', description: 'Steer by tilting your phone', icon: 'screen-rotation' }
 
 // Icon-less, like the other games' pickers: no icon reads as "WASD" or "IJKL" at a glance.
 const CONTROL_SCHEME_OPTIONS: MenuOption<ControlScheme>[] = [
@@ -75,7 +76,7 @@ export function usePaddleLoadout(mode: RoundMode, settings: Settings, setSetting
   }, [setSettings, mode])
 
   const options = useCallback(
-    ({ host, accentColor, mutedColor, onAccentColor, dark, onRandomize, onReset }: LoadoutOptionsProps) => <LoadoutSharedControls host={host} paddleSize={settings.paddleSize} paddleSizeOptions={PADDLE_SIZE_OPTIONS} onPaddleSizeChange={(value) => setSettings({ paddleSize: value })} ballSpeed={settings.ballSpeed} ballSpeedOptions={BALL_SPEED_OPTIONS} onBallSpeedChange={(value) => setSettings({ ballSpeed: value })} scoreToWin={settings.scoreToWin} scoreToWinOptions={SCORE_TO_WIN_OPTIONS} onScoreToWinChange={(value) => setSettings({ scoreToWin: value })} tiltControlEnabled={offerTilt ? settings.tiltControlEnabled : undefined} tiltControlOption={offerTilt ? TILT_CONTROL_OPTION : undefined} onTiltControlEnabledChange={offerTilt ? (value) => setSettings({ tiltControlEnabled: value }) : undefined} onRandomize={onRandomize} onReset={onReset} accentColor={accentColor} mutedColor={mutedColor} onAccentColor={onAccentColor} dark={dark} />,
+    ({ host, compact, accentColor, mutedColor, onAccentColor, dark, onRandomize, onReset }: LoadoutOptionsProps) => <LoadoutSharedControls host={host} compact={compact} paddleSize={settings.paddleSize} paddleSizeOptions={PADDLE_SIZE_OPTIONS} onPaddleSizeChange={(value) => setSettings({ paddleSize: value })} ballSpeed={settings.ballSpeed} ballSpeedOptions={BALL_SPEED_OPTIONS} onBallSpeedChange={(value) => setSettings({ ballSpeed: value })} scoreToWin={settings.scoreToWin} scoreToWinOptions={SCORE_TO_WIN_OPTIONS} onScoreToWinChange={(value) => setSettings({ scoreToWin: value })} tiltControlEnabled={offerTilt ? settings.tiltControlEnabled : undefined} tiltControlOption={offerTilt ? TILT_CONTROL_OPTION : undefined} onTiltControlEnabledChange={offerTilt ? (value) => setSettings({ tiltControlEnabled: value }) : undefined} onRandomize={onRandomize} onReset={onReset} accentColor={accentColor} mutedColor={mutedColor} onAccentColor={onAccentColor} dark={dark} />,
     [settings, setSettings, offerTilt]
   )
 

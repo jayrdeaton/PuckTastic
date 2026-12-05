@@ -1,6 +1,7 @@
 // The coin flip tip-off (moved out of Box Hockey's board, 2026-12-03, for Disc Hockey too): purely
 // cosmetic, played over a winner that's already decided when it starts. It waits on a tap: until
-// then a plain ring breathes at the rink's center (the coin's own size and spot), then:
+// then the coin sits at the rink's center, swelling and rippling to be pressed (CoinFlip's invite),
+// then:
 //   1. Spin: rapid half-turns, squashing to a sliver and swapping face color each half-turn, landing
 //      on the winner's face, swelling past its resting size and back like a tossed coin at the top
 //      of its arc.

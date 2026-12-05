@@ -1,10 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { Dimensions } from 'react-native'
 
 import { SeatResultCards } from '@/shared/SeatResultCards'
 
 const COLORS = { 1: '#E53935', 2: '#1E88E5' }
 const ON_COLORS = { 1: '#FFFFFF', 2: '#FFFFFF' }
 const FACE_TO_FACE = { 1: { rotation: 0, zone: 'bottom' }, 2: { rotation: 180, zone: 'top' } } as const
+const { height: H, width: W } = Dimensions.get('window')
+// The board's center, below the window's middle, as a board inside the safe area has it.
+const SPLIT = { x: W / 2, y: H / 2 + 14 }
 
 // The card inside a seat's half: its rotation, flattened from its style.
 const cardRotation = (seat: 1 | 2) => {
@@ -25,7 +29,7 @@ const rowOf = (el: { parent: unknown }) => {
 const renderCards = (props: Partial<Parameters<typeof SeatResultCards>[0]> = {}) => {
   const onPlayAgain = jest.fn()
   const onQuit = jest.fn()
-  return render(<SeatResultCards winner={1} scores={[7, 4]} playerColor={COLORS} playerOnColor={ON_COLORS} spots={FACE_TO_FACE} onPlayAgain={onPlayAgain} onQuit={onQuit} {...props} />).then(() => ({ onPlayAgain, onQuit }))
+  return render(<SeatResultCards winner={1} scores={[7, 4]} playerColor={COLORS} playerOnColor={ON_COLORS} spots={FACE_TO_FACE} split={SPLIT} onPlayAgain={onPlayAgain} onQuit={onQuit} {...props} />).then(() => ({ onPlayAgain, onQuit }))
 }
 
 describe('SeatResultCards', () => {
@@ -37,8 +41,9 @@ describe('SeatResultCards', () => {
     expect(seat1.getByText('7')).toBeTruthy()
     expect(seat2.getByText('YOU LOSE!')).toBeTruthy()
     expect(seat2.queryByText('YOU WIN!')).toBeNull()
-    expect(zoneStyle(1)).toMatchObject({ top: '50%', bottom: 0 })
-    expect(zoneStyle(2)).toMatchObject({ top: 0, bottom: '50%' })
+    // The halves meet on the board's center line, not the window's middle.
+    expect(zoneStyle(1)).toMatchObject({ height: H / 2 - 14, left: 0, top: H / 2 + 14, width: W })
+    expect(zoneStyle(2)).toMatchObject({ height: H / 2 + 14, left: 0, top: 0, width: W })
   })
 
   it('turns each card to face its own seat', async () => {
@@ -48,9 +53,11 @@ describe('SeatResultCards', () => {
   })
 
   it('follows the spots it is given (side by side, both upright)', async () => {
-    await renderCards({ spots: { 1: { rotation: 0, zone: 'left' }, 2: { rotation: 0, zone: 'right' } } })
+    await renderCards({ spots: { 1: { rotation: 0, zone: 'left' }, 2: { rotation: 0, zone: 'right' } }, split: { x: W / 2 - 20, y: H / 2 } })
     expect(cardRotation(1)).toBe('0deg')
     expect(cardRotation(2)).toBe('0deg')
+    expect(zoneStyle(1)).toMatchObject({ height: H, left: 0, top: 0, width: W / 2 - 20 })
+    expect(zoneStyle(2)).toMatchObject({ height: H, left: W / 2 - 20, top: 0, width: W / 2 + 20 })
   })
 
   it("puts each card's Quit and Play Again side by side on hud's action row, Quit first", async () => {

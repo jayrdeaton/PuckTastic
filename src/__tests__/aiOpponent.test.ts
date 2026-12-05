@@ -1,5 +1,5 @@
 import { BoardLayout } from '@/games/boxhockey/types'
-import { AIDifficulty, createShotPlanner, planAIShot, randomAIThinkDelayMs, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
+import { AIDifficulty, createShotPlanner, planAIShot, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
 import { stepPhysics } from '@/games/boxhockey/utils/physics'
 
 // A standard open board with no obstacles/wells - mirrors the fixture in physics.test.ts.
@@ -123,19 +123,6 @@ describe('planAIShot', () => {
       if (outcome === 1) ownGoals++
     }
     expect(ownGoals).toBe(0)
-  })
-})
-
-describe('randomAIThinkDelayMs', () => {
-  it("stays within each difficulty's configured range", () => {
-    const ranges: Record<AIDifficulty, [number, number]> = { easy: [300, 550], medium: [400, 650], hard: [500, 800] }
-    for (const [difficulty, [min, max]] of Object.entries(ranges) as [AIDifficulty, [number, number]][]) {
-      for (let i = 0; i < 10; i++) {
-        const delay = randomAIThinkDelayMs(difficulty)
-        expect(delay).toBeGreaterThanOrEqual(min)
-        expect(delay).toBeLessThanOrEqual(max)
-      }
-    }
   })
 })
 

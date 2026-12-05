@@ -1,8 +1,8 @@
-import { getAchievementCatalogRows } from '@tastic/achievements'
-import { AchievementCatalogSection, ActivityStatSection, StatRow, StatSection } from '@tastic/hud'
-import { createGameStats, type RecordResult, useProfiles } from '@tastic/shell'
+import { ActivityStatSection, StatRow, StatSection } from '@tastic/hud'
+import { type RecordResult, useProfiles } from '@tastic/shell'
 import { useCallback, useMemo } from 'react'
 
+import { createMatchStats } from '@/shared/matchStats'
 import { paddleGameCatalog } from '@/shared/paddleGame/constants/achievements'
 import type { ProfileStats, StatsState } from '@/shared/paddleGame/types'
 import { applyMatchOutcome, applySoloOutcome, getOverallTotals, getProfileRankings, getProfileStatsView, type MatchContext, type MatchOutcome } from '@/shared/paddleGame/utils/statsEngine'
@@ -19,32 +19,23 @@ export interface PaddleGameRecorders {
 }
 
 // One paddle game's stats and achievements, under its own store key (Paddles' paddlesAchievements,
-// Breaker's breakerAchievements): the store slice and context (the shared createGameStats), the
-// recorders its play screen calls, and its sections on the shared stats screen. Both games save the
-// same stats shape; Paddles' solo record and brick count just stay at zero, and only a game with
-// bricks shows them or has their achievements.
+// Breaker's breakerAchievements): the store slice, context, match recorder, stats view and
+// achievement list (the shared createMatchStats, since 2026-12-05), its solo recorder, and its
+// sections on the shared stats screen. Both games save the same stats shape; Paddles' solo record
+// and brick count just stay at zero, and only a game with bricks shows them or has their achievements.
 export function createPaddleGameStats({ key, hasBricks }: { key: string; hasBricks: boolean }) {
   const catalog = paddleGameCatalog({ hasBricks })
-  const gameStats = createGameStats<StatsState, ProfileStats>({ key, defaultStats: DEFAULT_STATS, isValidStats, catalog, getProfileStatsView })
+  const matchStats = createMatchStats<StatsState, ProfileStats, MatchOutcome, MatchContext>({ key, defaultStats: DEFAULT_STATS, defaultProfileStats: DEFAULT_PROFILE_STATS, isValidStats, catalog, getProfileStatsView, applyMatchOutcome })
 
   function useGameStats() {
-    const { stats, unlockedAchievements, record, resetAll } = gameStats.useStats()
-    // One finished match: who sat where (context.profileIds) gives the per-seat unlocks.
-    const recordMatchOutcome: PaddleGameRecorders['recordMatchOutcome'] = useCallback((outcome, context) => record((prev) => applyMatchOutcome(prev, outcome, context), context.profileIds), [record])
+    const { record } = matchStats.useStats()
+    const { stats, unlockedAchievements, recordMatchOutcome, resetAll } = matchStats.useGameStats()
     const recordSoloOutcome: PaddleGameRecorders['recordSoloOutcome'] = useCallback((result, profileId) => record((prev) => applySoloOutcome(prev, result, profileId), profileId ? { 1: profileId } : undefined), [record])
     return { stats, unlockedAchievements, recordMatchOutcome, recordSoloOutcome, resetAll }
   }
 
-  // The stats for one profile (a profile id) or every player (null): its own bucket viewed through
-  // the same StatsState shape every predicate already reads, or the device-wide stats themselves.
-  function useStatsView(profileId: string | null) {
-    const { stats } = useGameStats()
-    const profileBucket = profileId ? (stats.profiles[profileId] ?? DEFAULT_PROFILE_STATS) : null
-    return { stats, profileBucket, statsView: profileBucket ? getProfileStatsView(profileBucket) : stats }
-  }
-
   function StatsSections({ profileId }: { profileId: string | null }) {
-    const { stats, profileBucket, statsView } = useStatsView(profileId)
+    const { stats, profileBucket, statsView } = matchStats.useStatsView(profileId)
     const { profiles } = useProfiles()
 
     const overall = useMemo(() => getOverallTotals(statsView), [statsView])
@@ -114,11 +105,5 @@ export function createPaddleGameStats({ key, hasBricks }: { key: string; hasBric
     )
   }
 
-  function AchievementList({ profileId }: { profileId: string | null }) {
-    const { unlockedAchievements } = useGameStats()
-    const { stats, statsView } = useStatsView(profileId)
-    return <AchievementCatalogSection rows={getAchievementCatalogRows(catalog, stats, statsView, unlockedAchievements, profileId)} />
-  }
-
-  return { reducer: gameStats.reducer, actions: gameStats.actions, Provider: gameStats.Provider, useGameStats, StatsSections, AchievementList, catalog }
+  return { reducer: matchStats.reducer, actions: matchStats.actions, Provider: matchStats.Provider, useGameStats, StatsSections, AchievementList: matchStats.AchievementList, catalog }
 }

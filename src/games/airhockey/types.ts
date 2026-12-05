@@ -1,6 +1,7 @@
 import { AchievementDefinition as BaseAchievementDefinition, DayStreakState, OutcomeRecord, RoundResult, WinStreakState } from '@tastic/achievements'
 
 import type { ControlScheme } from '@/shared/controlScheme'
+import type { FrictionLevel as IceFrictionLevel } from '@/shared/ice'
 import type { GoalSide, PuckState, RinkLayout } from '@/shared/rink/types'
 
 export type Player = 1 | 2
@@ -19,10 +20,10 @@ export type GameMode = 'twoPlayer' | 'vsCpu'
 
 export type AiDifficulty = 'easy' | 'medium' | 'hard'
 
-// Per-round puck deceleration tier - see FRICTION_LEVELS in constants/game.ts (the numeric
-// coefficient each level maps to) and stepPhysics in utils/physics.ts, where it's applied as
+// Per-round puck deceleration tier, the hockeys' shared ice (src/shared/ice.ts): see
+// FRICTION_LEVELS in constants/game.ts and stepPhysics in utils/physics.ts, where it's applied as
 // frictionFactor = FRICTION_LEVELS[level] ** dt.
-export type FrictionLevel = 'low' | 'medium' | 'high'
+export type FrictionLevel = IceFrictionLevel
 
 // Per-round puck radius tier, as a fraction of the board's short (goal) edge - see
 // PUCK_SIZE_RATIOS in constants/game.ts. Puck size doubles as a difficulty tier: a bigger puck

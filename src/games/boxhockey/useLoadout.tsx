@@ -5,9 +5,10 @@ import { Platform } from 'react-native'
 
 import { LOADOUT_SHARED_CONTROLS_IDS, LoadoutSharedControls } from '@/games/boxhockey/components/LoadoutSharedControls'
 import { DEFAULT_SETTINGS, playerSettings } from '@/games/boxhockey/redux/settingsSlice'
-import { BoardVariant, ControlScheme, FrictionLevel, InterceptSpeed, PuckSizeLevel, ShotPreviewLength, TipoffMode } from '@/games/boxhockey/types'
-import { AI_DIFFICULTY_LABELS, AIDifficulty } from '@/games/boxhockey/utils/aiOpponent'
+import { BoardVariant, ControlScheme, PuckSizeLevel, ShotPreviewLength, TipoffMode } from '@/games/boxhockey/types'
+import { AIDifficulty } from '@/games/boxhockey/utils/aiOpponent'
 import { BOARD_VARIANT_LABELS } from '@/games/boxhockey/utils/board'
+import { AI_DIFFICULTY_OPTIONS, FRICTION_OPTIONS, MID_SLIDE_OPTIONS, pickRandom, RINK_OPTION, SCORE_TO_WIN_OPTIONS } from '@/shared/hockeyOptions'
 
 const BOARD_VARIANT_DESCRIPTIONS: Record<BoardVariant, string> = {
   classic: 'Off-center holes',
@@ -16,33 +17,11 @@ const BOARD_VARIANT_DESCRIPTIONS: Record<BoardVariant, string> = {
 }
 const BOARD_VARIANT_OPTIONS: MenuOption<BoardVariant>[] = (['classic', 'gauntlet', 'gravity'] as BoardVariant[]).map((value) => ({ value, label: BOARD_VARIANT_LABELS[value], description: BOARD_VARIANT_DESCRIPTIONS[value] }))
 
-// Independent of boardVariant, but rides along in the same popover as one of its rows - see
-// LoadoutSharedControls' own comment. A single option rather than an on/off pair: presence in a
-// one-item multi-select's value array already means "on," so there's nothing an "off" row would
-// add beyond what tapping the "on" row a second time (to un-toggle it) already does.
-const RINK_OPTION: MenuOption<'on'> = { value: 'on', label: 'Rink', description: 'Rounded corners + net pocket', icon: 'rounded-corner' }
-
-const FRICTION_OPTIONS: MenuOption<FrictionLevel>[] = [
-  { value: 'high', label: 'Slow', description: 'Puck stops quickly', icon: 'speedometer-slow' },
-  { value: 'medium', label: 'Medium', description: 'Standard glide', icon: 'speedometer-medium' },
-  { value: 'low', label: 'Fast', description: 'Puck glides farther', icon: 'speedometer' }
-]
-
-const INTERCEPT_SPEED_OPTIONS: MenuOption<InterceptSpeed>[] = [
-  { value: 'low', label: 'Patient', description: 'Only once it’s nearly stopped', icon: 'timer-sand-full' },
-  { value: 'medium', label: 'Alert', description: 'Jump on a slow roll', icon: 'hand-back-right-outline' },
-  { value: 'high', label: 'Aggressive', description: 'Take it while it’s still gliding', icon: 'lightning-bolt' }
-]
-
 const PUCK_SIZE_OPTIONS: MenuOption<PuckSizeLevel>[] = [
   { value: 'small', label: 'Small', description: 'Tighter goal & gaps', icon: 'circle-small' },
   { value: 'medium', label: 'Medium', description: 'Standard size', icon: 'circle-medium' },
   { value: 'large', label: 'Large', description: 'Wider goal & gaps', icon: 'circle-outline' }
 ]
-
-// "First to 5", not a bare 5: they share the Match rules menu with the tip-off, so its title doesn't say what the numbers are (the
-// other games' score menus are titled Score to win, and keep the bare numbers). How to Play's card says the same: First to N Goals Wins.
-const SCORE_TO_WIN_OPTIONS: MenuOption<number>[] = [3, 5, 7, 10].map((value) => ({ value, label: `First to ${value}` }))
 
 const SHOT_PREVIEW_LENGTH_OPTIONS: MenuOption<ShotPreviewLength>[] = [
   { value: 'off', label: 'Off', description: 'No trajectory preview', icon: 'eye-off-outline' },
@@ -69,16 +48,6 @@ const ALL_TIPOFF_MODE_OPTIONS: MenuOption<TipoffMode>[] = [
 // from ever landing on it on web, with no separate edit needed there.
 const TIPOFF_MODE_OPTIONS: MenuOption<TipoffMode>[] = Platform.OS === 'web' ? ALL_TIPOFF_MODE_OPTIONS.filter((o) => o.value !== 'tripleTap') : ALL_TIPOFF_MODE_OPTIONS
 
-const AI_DIFFICULTY_OPTIONS: MenuOption<AIDifficulty>[] = [
-  { value: 'easy', label: AI_DIFFICULTY_LABELS.easy, icon: 'emoticon-happy-outline' },
-  { value: 'medium', label: AI_DIFFICULTY_LABELS.medium, icon: 'emoticon-neutral-outline' },
-  { value: 'hard', label: AI_DIFFICULTY_LABELS.hard, icon: 'emoticon-devil-outline' }
-]
-
-function pickRandom<T>(options: readonly { value: T }[]): T {
-  return options[Math.floor(Math.random() * options.length)].value
-}
-
 // Box Hockey's part of the shared loadout (@tastic/shell's LoadoutScreen): its match options
 // (board, rink, puck physics, intercepts, score to win, shot preview, tip-off), each seat's shot
 // style, and the CPU's difficulty.
@@ -100,7 +69,7 @@ export function useLoadout(mode: RoundMode): GameLoadout {
       rink: Math.random() < 0.5,
       friction: pickRandom(FRICTION_OPTIONS),
       puckSize: pickRandom(PUCK_SIZE_OPTIONS),
-      interceptSpeed: pickRandom(INTERCEPT_SPEED_OPTIONS),
+      interceptSpeed: pickRandom(MID_SLIDE_OPTIONS),
       scoreToWin: pickRandom(SCORE_TO_WIN_OPTIONS),
       shotPreviewLength: pickRandom(SHOT_PREVIEW_LENGTH_OPTIONS),
       tipoffMode: pickRandom(TIPOFF_MODE_OPTIONS),
@@ -123,9 +92,10 @@ export function useLoadout(mode: RoundMode): GameLoadout {
   }, [setSettings, mode])
 
   const options = useCallback(
-    ({ host, accentColor, mutedColor, onAccentColor, dark, onRandomize, onReset }: LoadoutOptionsProps) => (
+    ({ host, compact, accentColor, mutedColor, onAccentColor, dark, onRandomize, onReset }: LoadoutOptionsProps) => (
       <LoadoutSharedControls
         host={host}
+        compact={compact}
         boardVariant={settings.boardVariant}
         boardVariantOptions={BOARD_VARIANT_OPTIONS}
         onBoardVariantChange={(value) => setSettings({ boardVariant: value })}
@@ -136,7 +106,7 @@ export function useLoadout(mode: RoundMode): GameLoadout {
         frictionOptions={FRICTION_OPTIONS}
         onFrictionChange={(value) => setSettings({ friction: value })}
         interceptSpeed={settings.interceptSpeed}
-        interceptSpeedOptions={INTERCEPT_SPEED_OPTIONS}
+        interceptSpeedOptions={MID_SLIDE_OPTIONS}
         onInterceptSpeedChange={(value) => setSettings({ interceptSpeed: value })}
         puckSize={settings.puckSize}
         puckSizeOptions={PUCK_SIZE_OPTIONS}

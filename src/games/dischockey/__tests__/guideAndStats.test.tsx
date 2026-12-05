@@ -29,14 +29,16 @@ describe("Disc Hockey's How to Play", () => {
     expect(steps[2].art).toMatchObject({ type: GuideScoreArcs, props: { count: 7 } })
     expect(steps[2].body).toContain('your own net counts for the other side')
     expect(steps[1].body).toContain('Once everything stops')
-    expect(getGuideSteps({ touch: true, scoreToWin: 7, eager: 'high', shotClock: 0 })[1].body).toContain('may go')
+    expect(getGuideSteps({ touch: true, scoreToWin: 7, eager: 'medium', shotClock: 0 })[1].body).toContain('may go')
+    expect(getGuideSteps({ touch: true, scoreToWin: 7, eager: 'high', shotClock: 0 })[1].body).toContain('flick back right away')
     expect(steps[1].body).not.toMatch(/seconds/)
   })
 })
 
 it('names the shot clock on the turns card when there is one', () => {
   expect(getGuideSteps({ touch: true, scoreToWin: 5, eager: 'low', shotClock: 10 })[1].body).toBe('Flick within 10 seconds or your turn passes. Once everything stops, the other side goes.')
-  expect(getGuideSteps({ touch: false, scoreToWin: 5, eager: 'high', shotClock: 5 })[1].body).toBe('Flick within 5 seconds or your turn passes. Once it slows, the other side may go.')
+  expect(getGuideSteps({ touch: false, scoreToWin: 5, eager: 'medium', shotClock: 5 })[1].body).toBe('Flick within 5 seconds or your turn passes. Once it slows, the other side may go.')
+  expect(getGuideSteps({ touch: false, scoreToWin: 5, eager: 'high', shotClock: 20 })[1].body).toBe('Flick within 20 seconds or your turn passes. The other side may flick back right away.')
 })
 
 describe("Disc Hockey's stats", () => {

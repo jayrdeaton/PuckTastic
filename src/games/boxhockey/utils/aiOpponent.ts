@@ -1,6 +1,7 @@
 import { FRICTION_LEVELS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG } from '@/games/boxhockey/constants/game'
 import { BoardLayout, Player, PuckState } from '@/games/boxhockey/types'
 import { stepPhysics } from '@/games/boxhockey/utils/physics'
+import { createSlicedPlanner, ScoredCandidate, ShotPlanner } from '@/shared/cpuPlanner'
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard'
 
@@ -19,16 +20,16 @@ interface DifficultyTuning {
   pickFromTopN: number // choose randomly among the top N scored candidates instead of always the best
   aimNoiseDeg: number // random angle jitter applied to the final choice
   powerNoise: number // random +/- fraction applied to the final power
-  thinkMs: [number, number] // [min, max] "thinking" pause before the AI commits to its shot
 }
 
 // All three tiers share one search-and-noise algorithm; only these knobs differ. Easy searches a
 // narrow, direct-shot-only cone and then deliberately blurs its own choice; Hard sweeps a full
-// bank-shot-aware field and barely blurs at all.
+// bank-shot-aware field and barely blurs at all. The "thinking" pause before a shot is the hockeys'
+// shared CPU_THINK_MS (src/shared/cpuPlanner.ts).
 const TUNING: Record<AIDifficulty, DifficultyTuning> = {
-  easy: { angleSpreadDeg: 25, angleSamples: 9, powerLevels: [0.7, 1], bankShots: false, defenseWeight: 0, pickFromTopN: 2, aimNoiseDeg: 6, powerNoise: 0.22, thinkMs: [300, 550] },
-  medium: { angleSpreadDeg: 55, angleSamples: 13, powerLevels: [0.55, 0.8, 1], bankShots: false, defenseWeight: 0.15, pickFromTopN: 2, aimNoiseDeg: 5, powerNoise: 0.1, thinkMs: [400, 650] },
-  hard: { angleSpreadDeg: 90, angleSamples: 25, powerLevels: [0.5, 0.7, 0.85, 1], bankShots: true, defenseWeight: 0.35, pickFromTopN: 1, aimNoiseDeg: 1.5, powerNoise: 0.04, thinkMs: [500, 800] }
+  easy: { angleSpreadDeg: 25, angleSamples: 9, powerLevels: [0.7, 1], bankShots: false, defenseWeight: 0, pickFromTopN: 2, aimNoiseDeg: 6, powerNoise: 0.22 },
+  medium: { angleSpreadDeg: 55, angleSamples: 13, powerLevels: [0.55, 0.8, 1], bankShots: false, defenseWeight: 0.15, pickFromTopN: 2, aimNoiseDeg: 5, powerNoise: 0.1 },
+  hard: { angleSpreadDeg: 90, angleSamples: 25, powerLevels: [0.5, 0.7, 0.85, 1], bankShots: true, defenseWeight: 0.35, pickFromTopN: 1, aimNoiseDeg: 1.5, powerNoise: 0.04 }
 }
 
 const SIM_MAX_STEPS = 500
@@ -52,7 +53,6 @@ interface SimResult {
 interface Candidate {
   angleRad: number
   power: number
-  score: number
 }
 
 export interface PlannedShot {
@@ -61,28 +61,16 @@ export interface PlannedShot {
   power: number
 }
 
-// A shot for `aiPlayer`, worked out a piece at a time: `work(budgetMs)` simulates candidates until
-// that long has passed (always at least a few physics steps), and says whether the plan is done;
-// `result()` is the shot once it is. useAIOpponent runs it a slice per JS task so the search never
-// holds the JS thread for long: on an LG Stylo 6 a whole Medium plan took 0.6 to 0.8 s and Hard
-// several times that, and the board froze for all of it, a sliding puck included (2026-11-29). A
-// plan worked in slices is the same plan worked all at once (planAIShot): the same candidates in the
-// same order, and Math.random is only drawn once every candidate has been simulated.
-export interface ShotPlanner {
-  work: (budgetMs: number) => boolean
-  result: () => PlannedShot
-}
-
-// How many physics steps a simulation runs between looks at the clock: a few tenths of a ms on a
-// slow phone.
-const STEPS_PER_CLOCK_CHECK = 8
-
-// Each (angle, power) candidate is simulated by replaying the exact same stepPhysics the real game
-// loop uses, so "will this shot score" is answered by replaying it rather than by a closed-form angle
-// formula - the only way to account for wall banks, obstacles and gravity wells without duplicating
-// that logic. Each is then scored by its outcome, and the shot is chosen among the top candidates and
-// blurred by difficulty - the same search runs at every tier, only its breadth/accuracy differ.
-export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer: Player, difficulty: AIDifficulty, friction: number = FRICTION_LEVELS.medium): ShotPlanner {
+// A shot for `aiPlayer`, worked out a slice at a time by the hockeys' shared planner
+// (src/shared/cpuPlanner.ts, which useAIOpponent runs a slice per JS task). Each (angle, power)
+// candidate is simulated by replaying the exact same stepPhysics the real game loop uses, so "will
+// this shot score" is answered by replaying it rather than by a closed-form angle formula - the only
+// way to account for wall banks, obstacles and gravity wells without duplicating that logic. Each is
+// then scored by its outcome, and the shot is chosen among the top candidates and blurred by
+// difficulty - the same search runs at every tier, only its breadth/accuracy differ. Math.random is
+// only drawn once every candidate has been simulated, so a plan worked in slices is the plan worked
+// all at once (planAIShot).
+export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer: Player, difficulty: AIDifficulty, friction: number = FRICTION_LEVELS.medium): ShotPlanner<PlannedShot> {
   const tuning = TUNING[difficulty]
   // Attacks the OPPONENT's goal, not the AI's own crease - see physics.ts's stepPhysics for the
   // matching scored:1/2 convention this must stay in sync with.
@@ -101,16 +89,28 @@ export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer:
     const extra = 16
     for (let i = 0; i < extra; i++) angles.push((i / extra) * Math.PI * 2)
   }
-  const pairs: { angleRad: number; power: number }[] = []
-  for (const angleRad of angles) for (const power of tuning.powerLevels) pairs.push({ angleRad, power })
-
   const candidates: Candidate[] = []
-  // The candidate being simulated: where its puck is, its bounces so far and its steps.
-  let sim: { p: PuckState; bounces: number; steps: number } | null = null
-  let shot: PlannedShot | null = null
+  for (const angleRad of angles) for (const power of tuning.powerLevels) candidates.push({ angleRad, power })
+
+  // Plays a candidate out a physics step a call, up to SIM_MAX_STEPS.
+  const playOut = ({ angleRad, power }: Candidate) => {
+    const speed = power * MAX_SPEED
+    let p: PuckState = { x: puck.x, y: puck.y, vx: Math.cos(angleRad) * speed, vy: Math.sin(angleRad) * speed }
+    let bounces = 0
+    let steps = 0
+    return (): SimResult | null => {
+      const step = stepPhysics(p, board, 1, friction)
+      p = { x: step.x, y: step.y, vx: step.vx, vy: step.vy }
+      steps++
+      if (step.bounced) bounces++
+      if (step.scored !== null) return { scored: step.scored, finalX: p.x, finalY: p.y, bounces }
+      if (step.stopped || steps >= SIM_MAX_STEPS) return { scored: null, finalX: p.x, finalY: p.y, bounces }
+      return null
+    }
+  }
 
   // How a finished simulation scores.
-  const scoreOf = (angleRad: number, result: SimResult): number => {
+  const score = ({ angleRad }: Candidate, result: SimResult): number => {
     if (result.scored === aiPlayer) {
       // Tie-broken toward the straightest scoring line (smallest deviation from dead-on)
       // rather than left as an arbitrary generation-order tie - otherwise pickFromTopN below
@@ -124,12 +124,12 @@ export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer:
     return -goalDist + tuning.defenseWeight * ownGoalDist
   }
 
-  const choose = (): PlannedShot => {
+  const choose = (ranked: ScoredCandidate<Candidate>[]): PlannedShot => {
     // Own-goal candidates (score <= -100000) are excluded whenever any safer option exists at all -
     // only fall back to them if literally everything sampled scores on the AI's own net.
-    const viable = candidates.filter((c) => c.score > -100000)
-    const pool = (viable.length > 0 ? viable : candidates).sort((a, b) => b.score - a.score).slice(0, Math.max(1, tuning.pickFromTopN))
-    const chosen = pool[Math.floor(Math.random() * pool.length)]
+    const viable = ranked.filter((c) => c.score > -100000)
+    const pool = (viable.length > 0 ? viable : ranked).slice(0, Math.max(1, tuning.pickFromTopN))
+    const chosen = pool[Math.floor(Math.random() * pool.length)].candidate
 
     const noiseRad = ((Math.random() * 2 - 1) * tuning.aimNoiseDeg * Math.PI) / 180
     const noisyAngle = chosen.angleRad + noiseRad
@@ -138,39 +138,7 @@ export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer:
     return { fx: Math.cos(noisyAngle), fy: Math.sin(noisyAngle), power: noisyPower }
   }
 
-  const work = (budgetMs: number): boolean => {
-    if (shot) return true
-    const deadline = budgetMs === Infinity ? Infinity : performance.now() + budgetMs
-    while (candidates.length < pairs.length) {
-      const { angleRad, power } = pairs[candidates.length]
-      if (!sim) {
-        const speed = power * MAX_SPEED
-        sim = { p: { x: puck.x, y: puck.y, vx: Math.cos(angleRad) * speed, vy: Math.sin(angleRad) * speed }, bounces: 0, steps: 0 }
-      }
-      let result: SimResult | null = null
-      while (!result) {
-        const step = stepPhysics(sim.p, board, 1, friction)
-        sim.p = { x: step.x, y: step.y, vx: step.vx, vy: step.vy }
-        sim.steps++
-        if (step.bounced) sim.bounces++
-        if (step.scored !== null) result = { scored: step.scored, finalX: sim.p.x, finalY: sim.p.y, bounces: sim.bounces }
-        else if (step.stopped || sim.steps >= SIM_MAX_STEPS) result = { scored: null, finalX: sim.p.x, finalY: sim.p.y, bounces: sim.bounces }
-        else if (sim.steps % STEPS_PER_CLOCK_CHECK === 0 && deadline !== Infinity && performance.now() >= deadline) return false
-      }
-      candidates.push({ angleRad, power, score: scoreOf(angleRad, result) })
-      sim = null
-    }
-    shot = choose()
-    return true
-  }
-
-  return {
-    work,
-    result: () => {
-      if (!shot) throw new Error('createShotPlanner: result() before the plan is done')
-      return shot
-    }
-  }
+  return createSlicedPlanner({ candidates, playOut, score, choose })
 }
 
 // The whole plan at once (createShotPlanner, worked to the end): the tests and the screenshot seed's
@@ -181,15 +149,10 @@ export function planAIShot(puck: PuckState, board: BoardLayout, aiPlayer: Player
   return planner.result()
 }
 
-export function randomAIThinkDelayMs(difficulty: AIDifficulty): number {
-  const [min, max] = TUNING[difficulty].thinkMs
-  return min + Math.random() * (max - min)
-}
-
 // Tip-off reaction time (ms after the live window opens) - a separate, much tighter tuning table
-// from thinkMs above, since a faceoff tests raw reaction speed rather than shot planning. Easy is
-// slow and inconsistent; Hard is fast and tight, matching that tier's near-zero aimNoiseDeg/
-// powerNoise above. Grounded against real simple-reaction-time data (visual-stimulus reaction
+// from the shot's thinking pause (src/shared/cpuPlanner.ts' CPU_THINK_MS), since a faceoff tests
+// raw reaction speed rather than shot planning. Easy is slow and inconsistent; Hard is fast and
+// tight, matching that tier's near-zero aimNoiseDeg/powerNoise above. Grounded against real simple-reaction-time data (visual-stimulus reaction
 // averages ~200-250ms for an attentive adult; sub-150ms is elite/near the human floor) - the
 // original ranges bottomed out at 90ms for Hard, faster than any human can physically react, which
 // made even a genuinely quick real press feel unbeatable. Hard's window now straddles the human
@@ -208,7 +171,7 @@ export function randomFaceoffReactionMs(difficulty: AIDifficulty): number {
 }
 
 // Reaction time before the CPU acts on a puck that's slowed into the interceptable band mid-slide
-// (see InterceptSpeed in types/index.ts) - a separate tuning table from thinkMs (normal shot
+// (see InterceptSpeed in types/index.ts) - a separate tuning table from CPU_THINK_MS (normal shot
 // planning) and FACEOFF_REACTION_MS (tap-race reflexes), reusing the SAME ranges as the faceoff
 // table: both are "notice a state change and react" tasks, not shot-planning ones, so the same
 // grounding in real reaction-time data applies. Without this, the CPU would snipe an interceptable

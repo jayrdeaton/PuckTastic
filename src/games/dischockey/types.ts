@@ -1,5 +1,6 @@
 import { AchievementDefinition as BaseAchievementDefinition, DayStreakState, OutcomeRecord, RoundResult, WinStreakState } from '@tastic/achievements'
 
+import type { FrictionLevel as IceFrictionLevel, MidSlideLevel } from '@/shared/ice'
 import type { GoalSide, RinkLayout } from '@/shared/rink/types'
 
 export type { GoalSide }
@@ -16,8 +17,9 @@ export type GamePhase = 'coinFlip' | 'aiming' | 'simulating' | 'scored' | 'gameO
 
 export type AiDifficulty = 'easy' | 'medium' | 'hard'
 
-// How far everything glides (FRICTION_LEVELS and DISC_FRICTION_LEVELS in constants/game.ts).
-export type FrictionLevel = 'low' | 'medium' | 'high'
+// How far everything glides (FRICTION_LEVELS and DISC_FRICTION_LEVELS in constants/game.ts), the
+// hockeys' shared ice (src/shared/ice.ts).
+export type FrictionLevel = IceFrictionLevel
 
 // The puck's and the discs' radius tiers, as fractions of the rink's short edge (Air Hockey's puck
 // and mallet sizes). Every disc is the same size, the goalie too (Jay, 2026-12-03).
@@ -25,8 +27,8 @@ export type PuckSizeLevel = 'small' | 'medium' | 'large'
 export type DiscSizeLevel = 'small' | 'medium' | 'large'
 
 // How slow everything has to be before the side waiting for its turn may flick early, without
-// waiting for a full stop (Box Hockey's mid-slide play, Jay 2026-12-03). 'low' is a full stop.
-export type EagerLevel = 'low' | 'medium' | 'high'
+// waiting for a full stop: Box Hockey's mid-slide play (Jay 2026-12-03), shared (src/shared/ice.ts).
+export type EagerLevel = MidSlideLevel
 
 // A player's control style, Box Hockey's controlScheme: Flick for now (swipe from a disc: it flies
 // the way you swipe, harder the faster). Others may follow (Box Hockey's Stick, Pull and Push).

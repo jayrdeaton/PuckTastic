@@ -17,7 +17,8 @@ import { useDispatch } from 'react-redux'
 import type { Action, Dispatch } from 'redux'
 
 import { keepOnScreen } from '@/shared/keepOnScreen'
-import { ConfirmDialog, MatchChips, SettingsDialog } from '@/shared/matchChrome'
+import { MatchChips, SettingsDialog } from '@/shared/matchChrome'
+import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
 import Board from '@/shared/paddleGame/components/BoardHost'
 import KeyboardInputLayer from '@/shared/paddleGame/components/KeyboardInputLayer'
 import TiltInputLayer from '@/shared/paddleGame/components/TiltInputLayer'
@@ -266,7 +267,6 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
   const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
-  const loser: Player = winner === 1 ? 2 : 1
 
   // Neither AirHockey nor BoxHockey renders a bare ProfileChip directly - both only ever consume it
   // indirectly through ProfilePicker/ProfilesManager - so this is the one spot in the whole family
@@ -382,6 +382,10 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   const scoreHalfAlong = turned ? SCORE_HALF_HEIGHT : SCORE_HALF_WIDTH
   const scoreHalfAcross = turned ? SCORE_HALF_WIDTH : SCORE_HALF_HEIGHT
   const netX = board.x + board.width / 2
+  // The court's center on screen: the chips' center line, and where 2 Player's halves (its Game Over
+  // cards and unlock toasts) meet, the court's own center line rather than the window's middle (which
+  // the top inset puts above it on a phone).
+  const courtCenter = localToScreen(netX, board.y + board.height / 2, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation)
   const scoreY = board.y + SCORE_WALL_GAP + scoreHalfAcross
   const p1ScorePos = keepOnScreen(localToScreen(netX - SCORE_NET_GAP - scoreHalfAlong, scoreY, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation), SCORE_HALF_WIDTH, SCORE_HALF_HEIGHT, { width, height }, insets)
   const p2ScorePos = keepOnScreen(localToScreen(netX + SCORE_NET_GAP + scoreHalfAlong, scoreY, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation), SCORE_HALF_WIDTH, SCORE_HALF_HEIGHT, { width, height }, insets)
@@ -400,6 +404,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
 
   // Memoized, as are the dialogs' callbacks, so the chips and dialogs skip the renders play makes (see
   // shared/matchChrome.ts).
+  const scoreLine = useScoreLine(scores, playerColor)
   const progressMessage = useMemo(
     () =>
       isSolo ? (
@@ -407,13 +412,9 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
           {lives} {lives === 1 ? 'life' : 'lives'} · {bricks.filter((b) => b.destroyed).length} / {bricks.length} bricks
         </Text>
       ) : (
-        <>
-          <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-          <Text style={{ color: fgMuted }}> - </Text>
-          <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-        </>
+        scoreLine
       ),
-    [isSolo, lives, bricks, scores, playerColor, fgMuted]
+    [isSolo, lives, bricks, scoreLine, fgMuted]
   )
   const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
   const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
@@ -482,9 +483,6 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
         </>
       )}
 
-      {/* Back + settings: the shell's MatchChips (see faceToFace above). */}
-      <MatchChips playing={phase === 'live'} faceToFace={faceToFace} onBack={requestBack} onSettings={openSettings} />
-
       {/* Game Over overlay - solo has no opponent, so it gets its own branch entirely: lives > 0
           means every brick was cleared (a win), lives <= 0 means the player ran out (see
           useGameState's TICK case) - there's no "loser" to speak of, so Play Again just uses
@@ -515,57 +513,39 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
             </OverlayCard>
           </OverlayBackdrop>
         ) : aiPlayer === null ? (
-          <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} onPlayAgain={() => resetGame(board)} onQuit={safeBack} />
+          <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={courtCenter} onPlayAgain={() => resetGame(board)} onQuit={safeBack} />
         ) : (
-          <OverlayBackdrop style={styles.resultBackdrop}>
-            <OverlayCard style={styles.resultCard}>
-              <Icon source='trophy' size={64} color={playerColor[winner]} />
-              <Text variant='headlineLarge' style={[styles.overlayTitle, { color: playerColor[winner], fontFamily: MONO_FONT }]}>
-                Wins!
-              </Text>
-              {winnerProfile ? (
-                <View style={styles.winnerRow}>
-                  <ProfileChip profile={winnerProfile} />
-                  <Text variant='titleMedium' style={{ color: playerColor[winner], fontFamily: MONO_FONT }}>
-                    {winnerProfile.name}
-                  </Text>
-                </View>
-              ) : (
+          <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={() => resetGame(board)} onQuit={safeBack}>
+            {winnerProfile ? (
+              <View style={styles.winnerRow}>
+                <ProfileChip profile={winnerProfile} />
                 <Text variant='titleMedium' style={{ color: playerColor[winner], fontFamily: MONO_FONT }}>
-                  {winner === 1 ? 'P1' : 'P2'}
+                  {winnerProfile.name}
                 </Text>
-              )}
-              <Text variant='bodyLarge' style={[styles.overlayScore, { fontFamily: MONO_FONT }]}>
-                <Text style={{ color: playerColor[1] }}>{scores[0]}</Text>
-                <Text style={{ color: fgMuted }}> - </Text>
-                <Text style={{ color: playerColor[2] }}>{scores[1]}</Text>
-              </Text>
-              {/* hud's action row, as in ConfirmDialog: Quit (outlined) on the left, Play Again (filled) on the right, side by side (Jay, 2026-10-20). */}
-              <View style={overlayActionStyles.actions}>
-                <Button mode='outlined' onPress={safeBack} style={overlayActionStyles.actionButton} textColor={cardFg}>
-                  Quit
-                </Button>
-                <Button mode='contained' onPress={() => resetGame(board)} style={overlayActionStyles.actionButton} buttonColor={playerColor[loser]} textColor={playerOnColor[loser]}>
-                  Play Again
-                </Button>
               </View>
-            </OverlayCard>
-          </OverlayBackdrop>
+            ) : (
+              <Text variant='titleMedium' style={{ color: playerColor[winner], fontFamily: MONO_FONT }}>
+                {winner === 1 ? 'P1' : 'P2'}
+              </Text>
+            )}
+          </VsCpuResultCard>
         ))}
+
+      {/* Back + settings: the shell's MatchChips (see faceToFace above). Drawn after the Game Over
+      cards, so they sit over them and stay pressable there, as in every hockey (Jay, 2026-12-05:
+      the cards covered them). */}
+      <MatchChips playing={phase === 'live'} faceToFace={faceToFace} centerLineY={courtCenter.y} onBack={requestBack} onSettings={openSettings} />
 
       {/* 2 Player's unlock toasts, a Toaster per seat in that seat's half, turned to face it (see
       the gameOver effect above); every other toast stays on the app's main Toaster (_layout.tsx). */}
-      {!isSolo && aiPlayer === null && <SeatToasters spots={seatSpots} />}
+      {!isSolo && aiPlayer === null && <SeatToasters spots={seatSpots} split={courtCenter} />}
 
       {/* Quit confirmation - shared @tastic/hud dialog; accepts its primary accent + default font
           in place of this dialog's previous secondary-accent Quit button and MONO_FONT styling
           (a deliberate trade-off for convergence onto the shared component). Upright, like every
           dialog since the OS turns the interface: never handed the court's own quarter turn (it was
           until 2026-11-07, so in a tall window Quit Match? and Paused lay on their side). */}
-      <ConfirmDialog visible={confirmVisible} title='Quit Match?' message={progressMessage} confirmLabel='Quit' cancelLabel='Cancel' icon='alert-circle-outline' destructive={false} onConfirm={quitMatch} onCancel={cancelBack} />
-      {/* Shown when the app comes back from the background mid-match (see useBackgroundPause above):
-      play stays frozen until Resume, so a match never restarts before the player is back and ready. */}
-      <ConfirmDialog visible={backgroundPaused} title='Paused' message={progressMessage} confirmLabel='Resume' cancelLabel='Quit' icon='pause-circle-outline' destructive={false} onConfirm={resume} onCancel={quitMatch} />
+      <MatchDialogs scoreLine={progressMessage} confirmVisible={confirmVisible} onQuit={quitMatch} onCancel={cancelBack} paused={backgroundPaused} onResume={resume} />
 
       {/* Upright: since @tastic/shell 0.5 the Settings dialog takes no turn of its own. */}
       <SettingsDialog visible={settingsOpen} onDismiss={closeSettings} />

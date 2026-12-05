@@ -13,8 +13,9 @@ import { createBoxHockey1Import } from '@/importBoxHockey1'
 
 // PuckTastic: the pack's identity and its games, in Home's order. Box Hockey first: it's the star,
 // and the game BoxHockey 1.0 shipped as. The App Store record, bundle id, EAS project and URL scheme
-// all stay BoxHockey's (see app.json). Disc Hockey (2026-12-03) is the fifth.
-export const games: readonly GameDefinition[] = [boxHockey, airHockey, paddles, breaker, discHockey]
+// all stay BoxHockey's (see app.json). Disc Hockey (2026-12-03) sits with the other two hockeys, above
+// Paddles (Jay, 2026-12-04).
+export const games: readonly GameDefinition[] = [boxHockey, airHockey, discHockey, paddles, breaker]
 
 export const pack: PackDefinition = {
   name: 'PuckTastic',

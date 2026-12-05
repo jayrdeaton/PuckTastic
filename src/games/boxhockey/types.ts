@@ -1,5 +1,7 @@
 import { AchievementDefinition as BaseAchievementDefinition, DayStreakState, OutcomeRecord, RoundResult, WinStreakState } from '@tastic/achievements'
 
+import type { FrictionLevel as IceFrictionLevel, MidSlideLevel } from '@/shared/ice'
+
 export type Player = 1 | 2
 
 export type GamePhase = 'idle' | 'aiming' | 'striking' | 'simulating' | 'scored' | 'gameOver' | 'faceoff' | 'coinFlip' | 'tripleTap'
@@ -70,11 +72,10 @@ export type { Profile } from '@tastic/profile'
 // that, it's too late. Touch/mobile only - see loadout.tsx, which hides this option on web.
 export type TipoffMode = 'coinFlip' | 'faceoff' | 'tripleTap'
 
-// Per-round puck deceleration tier - see FRICTION_LEVELS in constants/game.ts (the numeric
-// coefficient each level maps to) and stepPhysics in utils/physics.ts (where it's actually
-// applied as frictionFactor = FRICTION_LEVELS[level] ** dt). 'medium' matches the single fixed
-// FRICTION constant this setting replaces, so existing rounds default to unchanged behavior.
-export type FrictionLevel = 'low' | 'medium' | 'high'
+// Per-round puck deceleration tier, the hockeys' shared ice (src/shared/ice.ts): see
+// FRICTION_LEVELS in constants/game.ts and stepPhysics in utils/physics.ts (where it's applied as
+// frictionFactor = FRICTION_LEVELS[level] ** dt).
+export type FrictionLevel = IceFrictionLevel
 
 // Per-round puck radius tier - see PUCK_SIZE_RATIOS in constants/game.ts (the fraction of
 // board.width each tier maps to) and computeBoardLayout in utils/board.ts, where it's the one
@@ -96,7 +97,7 @@ export type PuckSizeLevel = 'small' | 'medium' | 'large'
 // governs when the puck naturally comes to rest on its own if nobody intercepts it. 'low' matches
 // STOP_THRESHOLD exactly, which is mathematically an empty intercept window (see
 // INTERCEPT_SPEED_THRESHOLDS' own comment) - so existing rounds default to unchanged behavior.
-export type InterceptSpeed = 'low' | 'medium' | 'high'
+export type InterceptSpeed = MidSlideLevel
 
 // How far the aim chevron trajectory preview is allowed to reach - see
 // SHOT_PREVIEW_LENGTH_RATIOS in constants/game.ts (the fraction of board.width each tier maps
@@ -366,6 +367,9 @@ export interface GameState {
   // expecting this to come back to 0.
   goalDoorHitCount: number
   lastGoalDoorSide: 'top' | 'bottom' | null
+  // The pocket whose door the puck has already hit since it last went fully behind that goal line
+  // (src/shared/rink/pocket.ts' countDoorHit: one flash per visit).
+  pocketDoorHit: 'top' | 'bottom' | null
   faceoff: FaceoffState | null
   // Bumped every time a fresh tip-off draw begins (game start, post-goal restart, or a restart
   // when a pause clears mid-race, the app being backgrounded included - see useFaceoff.ts). A
