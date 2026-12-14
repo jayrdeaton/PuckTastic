@@ -9,8 +9,8 @@ Nothing open: back after the match (F094) was checked live on web 2026-10-16 (se
 ## After launch
 
 1. ✅ **Android hardware back and web browser back skip "Quit Match?"** (audit F093). Fixed in JS 2026-11-12 (CLAUDE.md, "Back mid-match"): `@tastic/shell`'s new `useBackBlock` holds all four games' play screens while Quit Match? would ask. On `@tastic/shell` ^0.9.0 (released 2026-11-12), so it goes out in the first Android build; iOS has no system back mid-match, so its 2.0.0 build needs nothing (the iOS fingerprint is unchanged, so the next OTA carries it anyway), and the web gets it with the next `jrd ship release`. Not checked on an Android device or emulator.
-2. **The Update Available prompt and toasts stay portrait while the screen is turned** (audit F007). The UpdateDialog wrapper passes no `rotation`, and the Toaster sits outside any turned frame. Pass `rotation`, or mount both in hud's `RotatedFrame`.
-3. **Home's hero animation keeps looping under `/loadout` and `/game`** (audit F016). Pause it on blur and in the background, as Solitaire's HeroCards does (`useIsFocused` plus AppState).
+2. ✅ **The Update Available prompt and toasts stay portrait while the screen is turned** (audit F007). Moot since 2026-11-06 (CLAUDE.md, "The OS turns tablets"): nothing is drawn turned for the hold any more, the OS turns the interface, so the prompt and toasts turn with it; hud's `RotatedFrame` and every `rotation` prop are gone (core 0.18, hud 0.34).
+3. ✅ **Home's hero animation keeps looping under `/loadout` and `/game`** (audit F016). Fixed 2026-11-29 (CLAUDE.md, "Android performance on the LG Stylo 6"): `HeroTitle` stops while the shell's `active` is false (Home covered, or the app in the background) and picks up where it stopped.
 
 ## Expo SDK 58 follow-ups (2026-10-16)
 
@@ -47,3 +47,7 @@ Just ideas, nothing decided. Suggested order: Curling, Soccer, the Mölkky remak
 - **Skittles.** A simple mode inside the Mölkky remake (knock down as many as you can, best of N), not its own game: two pin games would read as near-duplicates.
 - **Foosball.** Real time, like Air Hockey, not turn based. Great face to face across one device. New input: drag a rod to slide it, swipe to kick. Four rods a side crowds a phone, so 2 or 3 each. The biggest build here.
 - **Plinko (for little kids).** Mostly luck with one choice (where to drop), which is what makes it easy for little kids: anyone can play and win. Cheap to build: a puck bouncing off fixed pegs, no puck-on-puck collisions needed. Notes: the board is vertical, unlike the rest of the pack; take turns and compare scores for a head-to-head; Plinko is The Price Is Right's trademark, so give it a plain name and a blurb like "the classic peg drop game".
+
+## Guest stats, upstream in every game (planned 2026-12-13)
+
+Jay, 2026-12-13: "abstract that upstream and do it in every game", of the Stats screen's Guest entry, which only CardTastic has. The plan is in `../React-Native-Game-Shell/.claude/CLAUDE.md`, "Guest stats in every game": the shell keeps a guest's stats for every game and `guestStats` goes. Here: `matchStats` and each game's `statsEngine` (Box Hockey, Disc Hockey, Air Hockey, the paddle games) write a guest's bucket the way they write a profile's, so Stats gets a Guest entry here too. Not in the 2026-12 release round. Jay's call when it's built: one Guest entry for every guest at a table, or one per seat.

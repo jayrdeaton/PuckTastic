@@ -4,7 +4,7 @@
     "slug": "BoxHockey",
     "version": "2.2.0",
     "scheme": "boxhockey",
-    "description": "Four tabletop puck games in one app: Box Hockey, Air Hockey, Paddles and Breaker, against the CPU or a friend across the table.",
+    "description": "Five tabletop puck games in one app: Box Hockey, Air Hockey, Disc Hockey, Paddles and Breaker, against the CPU or a friend across the table.",
     "orientation": "portrait",
     "platforms": [
       "ios",
