@@ -86,7 +86,7 @@ Steps 1 to 7 are in, in one session, uncommitted for Jay to look at (`.claude/CL
 
 Left:
 
-- **On a device:** the Stylo with seven bodies (frame rate, the CPU's think time at Medium and Hard), the flick's feel (`MAX_DISC_SPEED`, the friction and `SLIDE_DRAG`, `DISC_MASS_RATIO`, `GOAL_OPEN_FRACTION` 0.4), iPhone and iPad.
+- **On a device:** the Stylo's check is done (2026-12-14, `.claude/CLAUDE.md`, "Disc Hockey on the LG Stylo 6": 60 fps; its two JS fixes made and measured the same day, "Release review since 2.2.0"); left: the flick's feel (`MAX_DISC_SPEED`, the friction and `SLIDE_DRAG`, `DISC_MASS_RATIO`, `GOAL_OPEN_FRACTION` 0.4), iPhone and iPad.
 - **The icon:** a placeholder drawn in code (`components/GameIcon.tsx`) until Jay's art (`art/icon.svg`, as the other games).
 - **Store screenshots and art:** Home now shows five games and the search art says "Four Puck Games"; both need redoing before the listing goes up with "Five Puck Games".
 - **For Jay to decide:** whether the CPU should take Eager play's early flicks (it waits for a full stop now); whether a wide window (an iPad in landscape, a desktop browser) should turn the rink as Air Hockey's does (it stays top to bottom, letterboxed on desktop).

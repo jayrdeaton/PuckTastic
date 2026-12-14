@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { AIM_VELOCITY_SMOOTHING_ALPHA, CONTROL_SCHEME_SIGN, FACEOFF_GUESS_BONUS_MS, FACEOFF_MARGIN_MAX_MS, FACEOFF_REACTION_MAX_MS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_SHOOT_DRAG, TRIPLE_TAP_CLASH_WINDOW_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
 import { AimIndicator, BoardLayout, ControlScheme, FaceoffState, GameState, Player, PuckState, TipoffMode, TripleTapState } from '@/games/boxhockey/types'
 import { centerPuck, faceoffZoneCenter } from '@/games/boxhockey/utils/board'
-import { computeAimVector, stepPhysics } from '@/games/boxhockey/utils/physics'
+import { combineAndClampVelocity, computeAimVector, stepPhysics } from '@/games/boxhockey/utils/physics'
 import { clampBladeToBoard, isBladeClear, resolveStickContact } from '@/games/boxhockey/utils/stick'
 import { passesFlickShotGate } from '@/shared/flick'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
@@ -65,23 +65,6 @@ function resolveStrikeVelocity(scheme: ControlScheme, dx: number, dy: number, vx
   if (dist < MIN_SHOOT_DRAG) return null
   const result = computeAimVector(sign * dx, sign * dy, MAX_STICK_PULLBACK_PIXELS, MAX_SPEED)
   return { vx: result.vx, vy: result.vy }
-}
-
-// Shared by APPLY_STRIKE (pull/push's windup handoff) and STRIKE's flick fast-path below - a real
-// slap shot/one-timer redirect is faster when the puck is already moving your way, not purely a
-// function of how hard you swung, so this always ADDS onto the puck's existing velocity rather
-// than overwriting it. Clamped to MAX_SPEED so a full-power swing onto an already-fast puck can't
-// quietly exceed the one speed ceiling the rest of the codebase assumes (substep budgeting, AI shot
-// planning).
-// Exported so it's directly unit-testable in isolation (see tripleTap.test.ts) - also the exact
-// combine step 'tripleTap' mode's clash (TRIPLE_TAP_SWIPE below) reuses to add a late swipe onto
-// the already-moving puck.
-export function combineAndClampVelocity(puckVx: number, puckVy: number, shotVx: number, shotVy: number): { vx: number; vy: number } {
-  const combinedVx = puckVx + shotVx
-  const combinedVy = puckVy + shotVy
-  const combinedSpeed = Math.hypot(combinedVx, combinedVy)
-  const speedScale = combinedSpeed > MAX_SPEED ? MAX_SPEED / combinedSpeed : 1
-  return { vx: combinedVx * speedScale, vy: combinedVy * speedScale }
 }
 
 // Whether a 'tripleTap' tap from this player would count right now: they still have taps left and

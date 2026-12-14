@@ -1,6 +1,6 @@
 import { FRICTION_LEVELS, MAX_FLICK_VELOCITY, MAX_SPEED, MAX_STICK_PULLBACK_PIXELS, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG } from '@/games/boxhockey/constants/game'
 import { BoardLayout, Player, PuckState } from '@/games/boxhockey/types'
-import { stepPhysics } from '@/games/boxhockey/utils/physics'
+import { combineAndClampVelocity, stepPhysics } from '@/games/boxhockey/utils/physics'
 import { createSlicedPlanner, ScoredCandidate, ShotPlanner } from '@/shared/cpuPlanner'
 
 export type AIDifficulty = 'easy' | 'medium' | 'hard'
@@ -92,10 +92,14 @@ export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer:
   const candidates: Candidate[] = []
   for (const angleRad of angles) for (const power of tuning.powerLevels) candidates.push({ angleRad, power })
 
-  // Plays a candidate out a physics step a call, up to SIM_MAX_STEPS.
+  // Plays a candidate out a physics step a call, up to SIM_MAX_STEPS. The shot is added to the puck's
+  // own velocity, as the reducer's strike adds it (combineAndClampVelocity), so a steal mid-slide is
+  // planned for the puck as it's moving; a puck at rest just takes the shot. Until 2026-12-14 every
+  // plan started from a puck at rest, so a steal of a fast puck (Aggressive takes one at any speed)
+  // went somewhere the planner never tried, own goals included.
   const playOut = ({ angleRad, power }: Candidate) => {
     const speed = power * MAX_SPEED
-    let p: PuckState = { x: puck.x, y: puck.y, vx: Math.cos(angleRad) * speed, vy: Math.sin(angleRad) * speed }
+    let p: PuckState = { x: puck.x, y: puck.y, ...combineAndClampVelocity(puck.vx, puck.vy, Math.cos(angleRad) * speed, Math.sin(angleRad) * speed) }
     let bounces = 0
     let steps = 0
     return (): SimResult | null => {
@@ -139,6 +143,19 @@ export function createShotPlanner(puck: PuckState, board: BoardLayout, aiPlayer:
   }
 
   return createSlicedPlanner({ candidates, playOut, score, choose })
+}
+
+// Where a sliding puck will be `frames` physics steps from now, still moving (at rest once it stops):
+// what the CPU plans a steal from, as its windup takes that long to land the shot.
+export function slidePuck(puck: PuckState, board: BoardLayout, frames: number, friction: number = FRICTION_LEVELS.medium): PuckState {
+  let p = puck
+  for (let i = 0; i < frames; i++) {
+    const step = stepPhysics(p, board, 1, friction)
+    if (step.stopped) return { x: step.x, y: step.y, vx: 0, vy: 0 }
+    p = { x: step.x, y: step.y, vx: step.vx, vy: step.vy }
+    if (step.scored !== null) break
+  }
+  return p
 }
 
 // The whole plan at once (createShotPlanner, worked to the end): the tests and the screenshot seed's

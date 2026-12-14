@@ -39,10 +39,13 @@ export interface BoardProps {
   scoredAt: { x: number; y: number } | null
   goalDoorHitCount: number
   lastGoalDoorSide: GoalSide | null
-  // The coin flip before the first goal: waiting for its tap, then playing, landing on `firstPlayer`.
+  // The coin flip before the first goal: waiting for its tap, then playing, landing on `coinWinner`.
+  // The coin reads its winner only as it starts to play, and the play screen hands player 1 outside
+  // the coin flip, so the turn passing changes no prop here: each render makes Skia record the whole
+  // scene again, 180 to 330 ms of the JS thread on an LG Stylo 6 (2026-12-14).
   coinFlipAwaiting: boolean
   coinFlipPlaying: boolean
-  firstPlayer: Player
+  coinWinner: Player
   showWalls: boolean
 }
 
@@ -52,7 +55,7 @@ export default memo(Board)
 
 const DISC_INDEXES = [0, 1, 2, 3, 4, 5]
 
-function Board({ board, drawn, aim, mover, shotClock, scores, scoreToWin, lastScoredGoal, scoredAt, goalDoorHitCount, lastGoalDoorSide, coinFlipAwaiting, coinFlipPlaying, firstPlayer, showWalls }: BoardProps) {
+function Board({ board, drawn, aim, mover, shotClock, scores, scoreToWin, lastScoredGoal, scoredAt, goalDoorHitCount, lastGoalDoorSide, coinFlipAwaiting, coinFlipPlaying, coinWinner, showWalls }: BoardProps) {
   const { x, y, width, height, puckRadius, discRadius } = board
   const { colors: themeColors, dark } = useAutoPaperTheme()
   const wallColor = dark ? '#FFFFFF' : '#000000'
@@ -150,7 +153,7 @@ function Board({ board, drawn, aim, mover, shotClock, scores, scoreToWin, lastSc
         <GoalCelebration lastScoredGoal={lastScoredGoal} scores={scores} scoreToWin={scoreToWin} x={x} y={y} width={width} height={height} goalLeft={x + board.goalStart} goalRight={x + board.goalEnd} goalWidth={board.goalWidth} posts={board.goalPosts} puckRadius={puckRadius} scoredAt={scoredAt} burst={puckDeparture.burst} p1Color={seatColor[1]} p2Color={seatColor[2]} />
 
         {/* The coin flip, over everything: it spins at center ice and shrinks into the puck. */}
-        <CoinFlip awaitingTap={coinFlipAwaiting} playing={coinFlipPlaying} winner={firstPlayer} center={{ x: board.centerX, y: board.centerY }} landing={{ x: board.centerX, y: board.centerY }} puckRadius={puckRadius} p1Color={seatColor[1]} p2Color={seatColor[2]} wallColor={wallColor} />
+        <CoinFlip awaitingTap={coinFlipAwaiting} playing={coinFlipPlaying} winner={coinWinner} center={{ x: board.centerX, y: board.centerY }} landing={{ x: board.centerX, y: board.centerY }} puckRadius={puckRadius} p1Color={seatColor[1]} p2Color={seatColor[2]} wallColor={wallColor} />
       </BoardCanvas>
     </View>
   )

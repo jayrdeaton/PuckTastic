@@ -38,7 +38,7 @@ export function makeInitialState(board: BoardLayout, firstPlayer: Player): GameS
     mover: null,
     puck,
     discs,
-    lastShooter: null,
+    pushedBy: [null, ...discs.map(() => null)],
     lastScoredGoal: null,
     lastGoalOwn: false,
     bounceCount: 0,
@@ -89,9 +89,11 @@ export function makeReducer(scoreToWin: number) {
         }
         const discs = state.discs.slice()
         discs[action.disc] = { ...disc, vx, vy }
+        const pushedBy = state.pushedBy.slice()
+        pushedBy[action.disc + 1] = action.player
         const shots: [number, number] = [state.shots[0], state.shots[1]]
         shots[action.player - 1]++
-        return { ...state, phase: 'simulating', currentPlayer: action.player, mover: null, lastShooter: action.player, discs, slideFrames: 0, shots }
+        return { ...state, phase: 'simulating', currentPlayer: action.player, mover: null, pushedBy, discs, slideFrames: 0, shots }
       }
 
       case 'STEP': {
@@ -106,10 +108,10 @@ export function makeReducer(scoreToWin: number) {
 
         if (result.scored !== null) {
           // Into the top goal (player 2's) scores for player 1, whoever's flick put it there: an own
-          // goal (the puck into your own net on your own flick) counts for the other side.
+          // goal (the puck into your own net off your own flick) counts for the other side.
           const scorer = result.scored
           const goalOwner = otherPlayer(scorer)
-          const own = state.lastShooter === goalOwner
+          const own = result.pushedBy?.[0] === goalOwner
           const scores: [number, number] = [state.scores[0], state.scores[1]]
           scores[scorer - 1]++
           const ownGoals: [number, number] = own ? [state.ownGoals[0] + (goalOwner === 1 ? 1 : 0), state.ownGoals[1] + (goalOwner === 2 ? 1 : 0)] : state.ownGoals
@@ -120,6 +122,7 @@ export function makeReducer(scoreToWin: number) {
             mover: null,
             puck: still(result.puck),
             discs: result.discs.map(still),
+            pushedBy: result.pushedBy ?? state.pushedBy,
             lastScoredGoal: scorer === 1 ? 'top' : 'bottom',
             lastGoalOwn: own,
             bounceCount,
@@ -134,14 +137,14 @@ export function makeReducer(scoreToWin: number) {
         const slideFrames = state.slideFrames + action.dt
         if (result.atRest || slideFrames >= MAX_SLIDE_FRAMES) {
           const next = otherPlayer(state.currentPlayer)
-          return { ...state, phase: 'aiming', currentPlayer: next, mover: next, puck: still(result.puck), discs: result.discs.map(still), bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide, pocketDoorHit, slideFrames: 0 }
+          return { ...state, phase: 'aiming', currentPlayer: next, mover: next, puck: still(result.puck), discs: result.discs.map(still), pushedBy: result.pushedBy ?? state.pushedBy, bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide, pocketDoorHit, slideFrames: 0 }
         }
 
         // Eager: once everything is slow enough, the waiting side may flick before it all stops, and
         // stays let in (a knock speeding the puck back up doesn't take it away, so the turn cue never
         // flickers off and on).
         const mover = state.mover ?? (action.eagerSpeed > STOP_THRESHOLD && result.topSpeed < action.eagerSpeed ? otherPlayer(state.currentPlayer) : null)
-        return { ...state, mover, puck: result.puck, discs: result.discs, bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide, pocketDoorHit, slideFrames }
+        return { ...state, mover, puck: result.puck, discs: result.discs, pushedBy: result.pushedBy ?? state.pushedBy, bounceCount, knockCount, goalDoorHitCount, lastGoalDoorSide, pocketDoorHit, slideFrames }
       }
 
       // After a goal, every piece back in formation and the scored-on side moves first.
@@ -149,7 +152,7 @@ export function makeReducer(scoreToWin: number) {
         if (state.phase !== 'scored') return state
         const scoredOn: Player = state.lastScoredGoal === 'top' ? 2 : 1
         const { puck, discs } = formation(action.board)
-        return { ...state, phase: 'aiming', currentPlayer: scoredOn, mover: scoredOn, puck, discs, lastScoredGoal: null, lastGoalOwn: false, slideFrames: 0, pocketDoorHit: null }
+        return { ...state, phase: 'aiming', currentPlayer: scoredOn, mover: scoredOn, puck, discs, pushedBy: [null, ...discs.map(() => null)], lastScoredGoal: null, lastGoalOwn: false, slideFrames: 0, pocketDoorHit: null }
       }
 
       case 'RESET':
@@ -195,7 +198,7 @@ export function useGameState(board: BoardLayout, rules: GameRules, paused: boole
   // passing). The reducer is made fresh every render, so a scoreToWin change reaches the next action.
   const { state, live, dispatch, step, onStep, drawn } = useMotionReducer(makeReducer(rules.scoreToWin), () => makeInitialState(board, randomPlayer()), {
     positions,
-    renders: (prev: GameState, next: GameState) => changedBesides(prev, next, ['puck', 'discs', 'slideFrames']),
+    renders: (prev: GameState, next: GameState) => changedBesides(prev, next, ['puck', 'discs', 'pushedBy', 'slideFrames']),
     redraws
   })
 

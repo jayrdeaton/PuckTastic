@@ -79,12 +79,13 @@ export function useMatchFeedback<TStats>({ phase, scores, scoreToWin, bounceCoun
     latest.current.playBounce()
   }, [bounceCount])
 
+  // Only a score going up is a goal: Play Again puts both back to 0, which is no goal to cheer.
   const [score1, score2] = scores
   const prevScores = useRef([score1, score2])
   useEffect(() => {
     const [prev1, prev2] = prevScores.current
     prevScores.current = [score1, score2]
-    if (score1 !== prev1 || score2 !== prev2) {
+    if (score1 > prev1 || score2 > prev2) {
       vibrationRef.current.notification()
       latest.current.playGoal()
     }

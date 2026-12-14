@@ -68,7 +68,7 @@ export type { Profile } from '@tastic/profile'
 // race through the taps alone. Once both have every tap in, it's a swipe race (flick power, see
 // TripleTapState): the first real swipe launches the puck off center at once, and the other
 // player's swipe, if it lands within TRIPLE_TAP_CLASH_WINDOW_MS, is added onto the moving puck (a
-// "stick clash", combineAndClampVelocity in useGameState.ts) and knocks it off its line. Later than
+// "stick clash", combineAndClampVelocity in utils/physics.ts) and knocks it off its line. Later than
 // that, it's too late. Touch/mobile only - see loadout.tsx, which hides this option on web.
 export type TipoffMode = 'coinFlip' | 'faceoff' | 'tripleTap'
 

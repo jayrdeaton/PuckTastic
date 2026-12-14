@@ -1,4 +1,4 @@
-import { After, CPU_THINK_MS, createSlicedPlanner, planInSlices, randomCpuThinkDelayMs, ScoredCandidate, STEPS_PER_CLOCK_CHECK } from '@/shared/cpuPlanner'
+import { After, CPU_THINK_MS, createSlicedPlanner, createTurnTimers, planInSlices, randomCpuThinkDelayMs, ScoredCandidate, STEPS_PER_CLOCK_CHECK } from '@/shared/cpuPlanner'
 import { mulberry32 } from '@/testUtils/mulberry32'
 
 // The hockeys' shared CPU planner (2026-12-05): Box Hockey and Disc Hockey each hand it candidates, a
@@ -185,6 +185,86 @@ describe('planInSlices', () => {
     planInSlices({ work: () => true, result: () => 'shot' }, { sliceMs: 4, after, done })
     expect(run()).toBe(1)
     expect(done).toHaveBeenCalledWith('shot')
+  })
+})
+
+describe('createTurnTimers', () => {
+  // React Native's runtime scheduler, stood in for: each task queued with its priority, cancellable.
+  function fakeScheduler() {
+    const tasks: { priority: number; callback: (() => void) | null }[] = []
+    const scheduler = {
+      unstable_LowPriority: 4,
+      unstable_scheduleCallback: jest.fn((priority: number, callback: () => void) => {
+        const task = { priority, callback: callback as (() => void) | null }
+        tasks.push(task)
+        return task
+      }),
+      unstable_cancelCallback: jest.fn((task: { callback: (() => void) | null }) => {
+        task.callback = null
+      })
+    }
+    const runAll = () => tasks.splice(0).forEach((task) => task.callback?.())
+    return { scheduler, runAll }
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    delete (globalThis as { nativeRuntimeScheduler?: unknown }).nativeRuntimeScheduler
+    jest.useRealTimers()
+  })
+
+  it("runs a zero delay through the runtime scheduler at low priority, where there is one, and a timer's delay on a timer", () => {
+    const { scheduler, runAll } = fakeScheduler()
+    ;(globalThis as { nativeRuntimeScheduler?: unknown }).nativeRuntimeScheduler = scheduler
+    const { after } = createTurnTimers()
+    const soon = jest.fn()
+    const later = jest.fn()
+    after(0, soon)
+    after(300, later)
+    expect(scheduler.unstable_scheduleCallback).toHaveBeenCalledTimes(1)
+    expect(scheduler.unstable_scheduleCallback.mock.calls[0][0]).toBe(scheduler.unstable_LowPriority)
+    runAll()
+    expect(soon).toHaveBeenCalledTimes(1)
+    expect(later).not.toHaveBeenCalled()
+    jest.advanceTimersByTime(300)
+    expect(later).toHaveBeenCalledTimes(1)
+  })
+
+  it("hands the scheduler a callback that returns nothing, so it's never taken for more of the task", () => {
+    const { scheduler } = fakeScheduler()
+    ;(globalThis as { nativeRuntimeScheduler?: unknown }).nativeRuntimeScheduler = scheduler
+    createTurnTimers().after(0, () => () => undefined)
+    const callback = scheduler.unstable_scheduleCallback.mock.calls[0][1] as () => unknown
+    expect(callback()).toBeUndefined()
+  })
+
+  it('cancels every call still waiting, on the scheduler and on timers', () => {
+    const { scheduler, runAll } = fakeScheduler()
+    ;(globalThis as { nativeRuntimeScheduler?: unknown }).nativeRuntimeScheduler = scheduler
+    const { after, cancel } = createTurnTimers()
+    const fn = jest.fn()
+    after(0, fn)
+    after(100, fn)
+    cancel()
+    runAll()
+    jest.advanceTimersByTime(100)
+    expect(fn).not.toHaveBeenCalled()
+    expect(scheduler.unstable_cancelCallback).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a zero-delay timer without a runtime scheduler (the web)', () => {
+    const { after, cancel } = createTurnTimers()
+    const fn = jest.fn()
+    after(0, fn)
+    jest.advanceTimersByTime(0)
+    expect(fn).toHaveBeenCalledTimes(1)
+    after(0, fn)
+    cancel()
+    jest.advanceTimersByTime(0)
+    expect(fn).toHaveBeenCalledTimes(1)
   })
 })
 

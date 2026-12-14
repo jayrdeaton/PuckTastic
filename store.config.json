@@ -1,7 +1,7 @@
 {
   "configVersion": 0,
   "apple": {
-    "version": "2.2.0",
+    "version": "2.3.0",
     "copyright": "2026 Infinite Token LLC",
     "categories": [
       [
@@ -29,9 +29,9 @@
           "versus",
           "pass and play",
           "offline",
-          "local"
+          "disc"
         ],
-        "releaseNotes": "• New game: Disc Hockey. Three discs a side, one flick a turn\n• Smoother play and quicker starts, most of all on older phones\n• A fairer face-off: the puck leaves the center spot cleanly\n• How to Play opens over the board the first time you play each game\n• Favorite a player to keep them at the top of every list",
+        "releaseNotes": "• New game: Disc Hockey. Three discs a side, one flick a turn\n• Air Hockey's paddles slide on when you let go, as on a real table\n• Slicker ice, and Slap shot lets you jump in sooner\n• One Players button for who's playing: people or the CPU\n• Tilt Control no longer fights your finger for the paddle\n• Smoother play and quicker starts, most of all on older phones\n• A fairer face-off: the puck leaves the center spot cleanly\n• How to Play opens over the board the first time you play each game\n• Favorite a player to keep them at the top of every list",
         "marketingUrl": "https://games.infinitetoken.com/pucktastic",
         "supportUrl": "https://games.infinitetoken.com/support",
         "privacyPolicyUrl": "https://games.infinitetoken.com/privacy"

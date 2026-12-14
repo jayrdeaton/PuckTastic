@@ -49,6 +49,15 @@ describe('the boards', () => {
     expect(readFileSync(join(SRC, 'games/dischockey/components/Board.tsx'), 'utf8')).toMatch(/mover: SharedValue<number>/)
   })
 
+  it("keep the turn passing from rendering Disc Hockey's board: the coin's winner changes only during the coin flip", () => {
+    // The board took the side to move as the coin's winner, so every turn change, and every flick on
+    // Alert or Aggressive, rendered it: 180 to 330 ms of the JS thread on the Stylo (2026-12-14).
+    const play = readFileSync(join(SRC, 'games/dischockey/PlayScreen.tsx'), 'utf8')
+    expect(play).toMatch(/const coinWinner: Player = phase === 'coinFlip' \? currentPlayer : 1/)
+    expect(play).toMatch(/<Board\b[^>]*\bcoinWinner=\{coinWinner\}/)
+    expect(play).not.toMatch(/<Board\b[^>]*\b(currentPlayer|firstPlayer|phase)=/)
+  })
+
   it('tell BoardCanvas when they sit in a turned view, where a SurfaceView would draw unturned', () => {
     expect(readFileSync(join(SRC, 'games/airhockey/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bturned=\{rotationDeg !== 0\}/)
     expect(readFileSync(join(SRC, 'shared/paddleGame/PlayScreen.tsx'), 'utf8')).toMatch(/<Board\b[^>]*\bturned=\{rotation !== 0\}/)

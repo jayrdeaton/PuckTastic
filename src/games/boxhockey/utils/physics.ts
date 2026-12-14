@@ -4,6 +4,23 @@ import { applyFriction, applyGravityWells, boardCornerQuadrant, circleVsCircle a
 import { FRICTION_LEVELS, GRAVITY_WELL_MIN_DIST, MAX_SPEED, STOP_THRESHOLD, WALL_RESTITUTION } from '@/games/boxhockey/constants/game'
 import { BoardLayout, GravityWell, Obstacle, PuckState } from '@/games/boxhockey/types'
 
+// Shared by useGameState's APPLY_STRIKE (pull/push's windup handoff) and STRIKE's flick fast-path - a real
+// slap shot/one-timer redirect is faster when the puck is already moving your way, not purely a
+// function of how hard you swung, so this always ADDS onto the puck's existing velocity rather
+// than overwriting it. Clamped to MAX_SPEED so a full-power swing onto an already-fast puck can't
+// quietly exceed the one speed ceiling the rest of the codebase assumes (substep budgeting, AI shot
+// planning).
+// Also the exact combine step 'tripleTap' mode's clash (useGameState's TRIPLE_TAP_SWIPE) reuses to
+// add a late swipe onto the already-moving puck, and what the CPU plays a steal out with
+// (aiOpponent.ts' createShotPlanner).
+export function combineAndClampVelocity(puckVx: number, puckVy: number, shotVx: number, shotVy: number): { vx: number; vy: number } {
+  const combinedVx = puckVx + shotVx
+  const combinedVy = puckVy + shotVy
+  const combinedSpeed = Math.hypot(combinedVx, combinedVy)
+  const speedScale = combinedSpeed > MAX_SPEED ? MAX_SPEED / combinedSpeed : 1
+  return { vx: combinedVx * speedScale, vy: combinedVy * speedScale }
+}
+
 export interface PhysicsResult extends PuckState {
   scored: 1 | 2 | null
   stopped: boolean

@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import { GameRules } from '@/games/dischockey/hooks/useGameState'
 import { AiDifficulty, BoardLayout, GameState, Player } from '@/games/dischockey/types'
 import { createShotPlanner } from '@/games/dischockey/utils/aiOpponent'
-import { After, PLAN_SLICE_AT_REST_MS, planInSlices, randomCpuThinkDelayMs } from '@/shared/cpuPlanner'
+import { createTurnTimers, PLAN_SLICE_AT_REST_MS, planInSlices, randomCpuThinkDelayMs } from '@/shared/cpuPlanner'
 
 interface AIOptions {
   state: GameState
@@ -38,10 +38,7 @@ export function useAIOpponent({ state, live, board, aiPlayer, difficulty, rules,
     if (turnKey === null || aiPlayer === null) return
     const { board: plannedBoard, rules: plannedRules, live: getLive } = latest.current
     const start = getLive()
-    const timers: ReturnType<typeof setTimeout>[] = []
-    const after: After = (ms, fn) => {
-      timers.push(setTimeout(fn, ms))
-    }
+    const { after, cancel } = createTurnTimers()
     const thinkMs = randomCpuThinkDelayMs(difficulty)
     planInSlices(createShotPlanner(start, plannedBoard, aiPlayer, difficulty, plannedRules.friction), {
       sliceMs: PLAN_SLICE_AT_REST_MS,
@@ -49,6 +46,6 @@ export function useAIOpponent({ state, live, board, aiPlayer, difficulty, rules,
       thinkMs,
       done: (shot) => latest.current.flick(aiPlayer, shot.disc, shot.vx, shot.vy)
     })
-    return () => timers.forEach(clearTimeout)
+    return cancel
   }, [turnKey, aiPlayer, difficulty])
 }

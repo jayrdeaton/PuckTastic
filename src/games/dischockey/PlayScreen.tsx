@@ -163,6 +163,9 @@ export default function GameScreen() {
     return () => clearTimeout(timer)
   }, [phase, coinFlipStarted, paused, coinFlipDone])
   const coinFlipAwaiting = phase === 'coinFlip' && !coinFlipStarted
+  // Who the coin lands on: the side to move first, while the coin flip is on. Player 1 the rest of the
+  // match, so the turn passing doesn't render the board (see Board's `coinWinner`).
+  const coinWinner: Player = phase === 'coinFlip' ? currentPlayer : 1
   // On touch-down with Box Hockey's click and haptic (its stableCoinFlipTap).
   const startCoinFlip = useCallback(() => {
     if (flippedMatch === matchIndex) return
@@ -200,7 +203,7 @@ export default function GameScreen() {
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       <View style={[styles.local, { width: localSize.width, height: localSize.height }]}>
-        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} firstPlayer={currentPlayer} showWalls={desktopBoard} />
+        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} coinWinner={coinWinner} showWalls={desktopBoard} />
         <TouchInputLayer humanSeats={humanPlayers} enabled={!paused && phase !== 'coinFlip'} width={localSize.width} height={localSize.height} drawn={drawn} mover={moverShared} aim={aim} onFlick={onFlick} onTouchDown={onTouchDown} onCancelLineCross={onCancelLineCross} />
         {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' style={StyleSheet.absoluteFill} onPressIn={startCoinFlip} />}
       </View>

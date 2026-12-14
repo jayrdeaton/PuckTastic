@@ -32,14 +32,19 @@ eas metadata:lint
 eas metadata:push
 ```
 
-`push` edits the version matching `apple.version` (2.0.0, kept equal to `app.json`'s `expo.version`). Without it push fails with "missing versionString" and quietly skips the copyright, promotional text, description, keywords and the support/marketing URLs.
+`push` edits the version matching `apple.version` (kept equal to `app.json`'s `expo.version`, which `jrd ship release` moves; this field it doesn't, so set it to the release's number with the release). Without it push fails with "missing versionString" and quietly skips the copyright, promotional text, description, keywords and the support/marketing URLs.
 
-Limits: title 30, subtitle 30, promotional text 170 (editable any time without review), description 4000, keywords 100 in total with the commas (97 used). Keywords don't repeat the title or subtitle's words ("five", "puck", "games", "ads" are indexed from the subtitle; "PuckTastic" is one word, so it doesn't match a search for "puck" or "hockey" on its own, which is why "hockey" leads the keywords). No "pong" or "breakout": those are Atari's marks, and the app never names them.
+Limits: title 30, subtitle 30, promotional text 170 (editable any time without review), description 4000, keywords 100 in total with the commas (96 used; "disc" took "local"'s place on 2026-12-14, Jay). Keywords don't repeat the title or subtitle's words ("five", "puck", "games", "ads" are indexed from the subtitle; "PuckTastic" is one word, so it doesn't match a search for "puck" or "hockey" on its own, which is why "hockey" leads the keywords). No "pong" or "breakout": those are Atari's marks, and the app never names them.
 
 The description says "over 130 achievements", a floor rather than the exact count (175 today: Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39, Disc Hockey 37), so an over-the-air update can add more without a new store version (Jay, 2026-12-01); the 07-stats caption says the same. It also names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
 
-**What's New for 2.2.0** (in `store.config.json`, 251 characters):
+**What's New for the next version** (in `store.config.json`, 551 characters). It covers everything since 2.0.0, the version live on the App Store on 2026-12-14 (2.1.0 and 2.2.0 never went live there), so it keeps 2.2.0's lines under the new ones:
 
+> • New game: Disc Hockey. Three discs a side, one flick a turn
+> • Air Hockey's paddles slide on when you let go, as on a real table
+> • Slicker ice, and Slap shot lets you jump in sooner
+> • One Players button for who's playing: people or the CPU
+> • Tilt Control no longer fights your finger for the paddle
 > • Smoother play and quicker starts, most of all on older phones
 > • A fairer face-off: the puck leaves the center spot cleanly
 > • How to Play opens over the board the first time you play each game
@@ -81,17 +86,19 @@ Upload in the version's Product Page Information > Header and Search Results (He
 
 The Device ID is the random client ID expo-updates makes at install and sends with every update check; the crash data is the IDs of updates that failed to launch and the launch error, sent back with the next check. The privacy policy at https://games.infinitetoken.com/privacy already describes the check and its random installation ID. There's no tracking, so no App Tracking Transparency prompt. The three new games add nothing that leaves the device. This matches the Data safety answers in `store/google-play.md`. Revisit it if analytics, crash reporting, ads or accounts are ever added.
 
-**App Review Information:** sign-in not required. Contact: name, email and phone (the phone stays out of `store.config.json`, which is public). Notes (replace 1.1.1's):
+**App Review Information:** sign-in not required. Contact: name, email and phone (the phone stays out of `store.config.json`, which is public). Notes (replace the last version's):
 
 > No account or sign-in is needed, and there are no in-app purchases or ads.
 >
-> This version renames BoxHockeyTastic to PuckTastic and adds three games beside Box Hockey: Air Hockey, Paddles and Breaker. Tap a game on the Home screen to open it. The first time, a short How to Play guide appears (tap Skip to close it); then the game's setup screen opens. Tap Ready? to start.
+> PuckTastic (formerly BoxHockeyTastic) has five games: Box Hockey, Air Hockey, Disc Hockey, Paddles and Breaker. Tap a game on the Home screen to open its setup screen, then tap Ready? to start. The first time you play each game, a short How to Play guide appears over the board (tap Skip to close it).
 >
-> Each game is played against the CPU by default. On the setup screen, the button beside your player button (it shows the CPU's level) changes the opponent: the CPU at Easy, Medium or Hard, Player (a second person on the same device), or Solo (Breaker only). Two players sit across from each other, so the far player's cards and messages face the other way on purpose.
+> Each game is played against the CPU by default. On the setup screen, the Players button (under the game's options) picks how many people play and, with one person, the CPU's level: Easy, Medium or Hard, or Solo in Breaker. With two people they sit across from each other, so the far player's buttons, cards and messages face the other way on purpose.
 >
 > Box Hockey: players take turns. Swipe fast anywhere to shoot the puck the way you swipe. Every point starts with a face-off: tap your own half to get ready, then be first to tap your circle that lights up. Against the CPU only your half needs a tap.
 >
-> Air Hockey: both players play at once. Your paddle follows your finger in your own half.
+> Air Hockey: both players play at once. Your paddle follows your finger in your own half and slides on when you let go.
+>
+> Disc Hockey: players take turns. Tap the coin at center ice to see who goes first, then swipe fast from anywhere: your disc nearest to where your finger went down is flicked the way you swipe.
 >
 > Paddles and Breaker: drag along your end to move your paddle. Each serve waits until every player has a finger on their side of the screen, so keep a finger down to start play. With Tilt Control on (one player on a device), tilting the device steers instead.
 >

@@ -1,6 +1,6 @@
 import { BoardLayout } from '@/games/boxhockey/types'
-import { AIDifficulty, createShotPlanner, planAIShot, randomInterceptReactionMs } from '@/games/boxhockey/utils/aiOpponent'
-import { stepPhysics } from '@/games/boxhockey/utils/physics'
+import { AIDifficulty, createShotPlanner, planAIShot, randomInterceptReactionMs, slidePuck } from '@/games/boxhockey/utils/aiOpponent'
+import { combineAndClampVelocity, stepPhysics } from '@/games/boxhockey/utils/physics'
 
 // A standard open board with no obstacles/wells - mirrors the fixture in physics.test.ts.
 const openBoard: BoardLayout = {
@@ -27,8 +27,8 @@ const openBoard: BoardLayout = {
 
 const puckAtCenter = { x: openBoard.centerX, y: openBoard.centerY, vx: 0, vy: 0 }
 
-function simulate(vx: number, vy: number, board: BoardLayout) {
-  let p = { x: puckAtCenter.x, y: puckAtCenter.y, vx, vy }
+function simulate(vx: number, vy: number, board: BoardLayout, from: { x: number; y: number } = puckAtCenter) {
+  let p = { x: from.x, y: from.y, vx, vy }
   for (let i = 0; i < 500; i++) {
     const result = stepPhysics(p, board, 1)
     p = { x: result.x, y: result.y, vx: result.vx, vy: result.vy }
@@ -123,6 +123,60 @@ describe('planAIShot', () => {
       if (outcome === 1) ownGoals++
     }
     expect(ownGoals).toBe(0)
+  })
+})
+
+// Aggressive steals at any speed (MID_SLIDE_SPEED_THRESHOLDS), and the strike adds the shot to the
+// puck's own velocity (combineAndClampVelocity): the plan has to play it out the same way, or a steal
+// of a fast puck goes somewhere the planner never tried (2026-12-14).
+describe('a steal mid-slide', () => {
+  // The CPU is player 2, shooting at the bottom goal; the puck slides fast up toward its own (the top).
+  const sliding = [
+    { x: 160, y: 300, vx: 0, vy: -12 },
+    { x: 120, y: 260, vx: 6, vy: -10 },
+    { x: 200, y: 220, vx: -9, vy: -8 }
+  ]
+
+  it('plays a shot out from the puck as it moves, so it never puts a sliding puck in its own goal', () => {
+    let ownGoals = 0
+    let goals = 0
+    let trials = 0
+    for (const puck of sliding) {
+      for (let i = 0; i < 10; i++) {
+        const shot = withRandom(101 + trials, () => planAIShot(puck, openBoard, 2, 'hard'))
+        const speed = shot.power * 22 // MAX_SPEED
+        const { vx, vy } = combineAndClampVelocity(puck.vx, puck.vy, shot.fx * speed, shot.fy * speed)
+        const outcome = simulate(vx, vy, openBoard, puck)
+        if (outcome === 1) ownGoals++
+        if (outcome === 2) goals++
+        trials++
+      }
+    }
+    // Hard scores about 80% of these over many seeds, own goals 0.2% (its aim noise); planned for a
+    // puck at rest, it scored none.
+    expect(ownGoals).toBe(0)
+    expect(goals).toBeGreaterThanOrEqual(trials * 0.6)
+  })
+
+  it('plans a puck at rest as before: the shot alone', () => {
+    const atRest = withRandom(5, () => planAIShot(puckAtCenter, openBoard, 2, 'medium'))
+    const speed = atRest.power * 22
+    expect(combineAndClampVelocity(0, 0, atRest.fx * speed, atRest.fy * speed)).toEqual({ vx: atRest.fx * speed, vy: atRest.fy * speed })
+  })
+
+  it('looks ahead to where the puck will be when the windup lands, still sliding, and at rest once it stops', () => {
+    const puck = sliding[0]
+    let p = puck
+    for (let i = 0; i < 22; i++) {
+      const step = stepPhysics(p, openBoard, 1)
+      p = { x: step.x, y: step.y, vx: step.vx, vy: step.vy }
+    }
+    expect(slidePuck(puck, openBoard, 22)).toEqual(p)
+    expect(Math.hypot(p.vx, p.vy)).toBeGreaterThan(0)
+    const stopped = slidePuck({ x: 160, y: 260, vx: 0.5, vy: 0 }, openBoard, 500)
+    expect(stopped.vx).toBe(0)
+    expect(stopped.vy).toBe(0)
+    expect(slidePuck(puck, openBoard, 0)).toBe(puck)
   })
 })
 

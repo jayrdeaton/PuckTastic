@@ -97,7 +97,39 @@ export function createSlicedPlanner<Candidate, Outcome, Shot>({ candidates, play
 }
 
 // A delayed call on the turn's own timers, so the turn's cleanup cancels every slice and the shot too.
+// A zero delay means the JS thread's next free moment (createTurnTimers).
 export type After = (ms: number, fn: () => void) => void
+
+// React Native's runtime scheduler, on the global where the app runs on native (the new architecture).
+interface RuntimeScheduler {
+  unstable_scheduleCallback: (priority: number, callback: () => void) => unknown
+  unstable_cancelCallback: (task: unknown) => void
+  unstable_LowPriority: number
+}
+
+// A CPU turn's timers: `after` for each delayed call, `cancel` in the turn's cleanup for every one
+// still waiting. A zero delay (each slice of a plan) goes through React Native's runtime scheduler at
+// low priority, which runs it as soon as the JS thread is free, frames and touches first. A zero-delay
+// setTimeout waits for the next frame on Android, so a plan's 12 ms slices ran 20 to 37 ms apart and
+// a Medium turn took 3.4 to 7.8 s on an LG Stylo 6, about 1 s through the scheduler (2026-12-14). The
+// web and the tests have no runtime scheduler, and keep the timer.
+export function createTurnTimers(): { after: After; cancel: () => void } {
+  const cancels: (() => void)[] = []
+  const after: After = (ms, fn) => {
+    const scheduler = ms <= 0 ? (globalThis as { nativeRuntimeScheduler?: RuntimeScheduler }).nativeRuntimeScheduler : undefined
+    if (scheduler) {
+      // Wrapped, so the callback returns nothing: a function returned to the scheduler is run as more of the same task.
+      const task = scheduler.unstable_scheduleCallback(scheduler.unstable_LowPriority, () => {
+        fn()
+      })
+      cancels.push(() => scheduler.unstable_cancelCallback(task))
+      return
+    }
+    const timer = setTimeout(fn, ms)
+    cancels.push(() => clearTimeout(timer))
+  }
+  return { after, cancel: () => cancels.splice(0).forEach((cancel) => cancel()) }
+}
 
 interface PlanInSlicesOptions<Shot> {
   // How long each slice may hold the JS thread (PLAN_SLICE_AT_REST_MS, PLAN_SLICE_SLIDING_MS).
@@ -109,9 +141,10 @@ interface PlanInSlicesOptions<Shot> {
   done: (shot: Shot) => void
 }
 
-// Works `planner` out a slice at a time, each slice its own JS task (a zero-delay `after`), then hands
-// the shot on once `thinkMs` has passed since the start, planning included: a plan that takes longer
-// than that (a slow phone, Hard) plays as soon as it's done.
+// Works `planner` out a slice at a time, each slice its own JS task (a zero-delay `after`, the JS
+// thread's next free moment with createTurnTimers), then hands the shot on once `thinkMs` has passed
+// since the start, planning included: a plan that takes longer than that (a slow phone, Hard) plays as
+// soon as it's done.
 export function planInSlices<Shot>(planner: ShotPlanner<Shot>, { sliceMs, after, thinkMs = 0, done }: PlanInSlicesOptions<Shot>): void {
   const startedAt = performance.now()
   const slice = () => {

@@ -93,6 +93,57 @@ describe('Disc Hockey turns', () => {
     expect(scored.ownGoals).toEqual([1, 0])
   })
 
+  it("a late flick that never touches the puck doesn't take the blame for the other side's shot going in", () => {
+    // Player 1's goalie sent up the rink into player 2's open goal, as above. On Aggressive player 2
+    // flicks their forward along the far wall at once, missing everything: it's player 1's goal, not
+    // player 2's own (2026-12-14: the last side to flick took the blame).
+    let state = started(1)
+    const discs = state.discs.slice()
+    discs[3] = { ...discs[3], x: board.x + board.discRadius + 4 }
+    discs[4] = { ...discs[4], x: board.x + board.discRadius + 4, y: board.centerY - 100 }
+    discs[5] = { ...discs[5], x: board.x + board.width - board.discRadius - 4 }
+    discs[1] = { ...discs[1], x: board.centerX, y: board.centerY + board.puckRadius + board.discRadius + 2 }
+    state = { ...state, discs }
+    state = step(reducer(state, { type: 'FLICK', player: 1, disc: 1, vx: 0, vy: -16 }), EAGER_SPEED_THRESHOLDS.high)
+    expect(state.mover).toBe(2)
+    state = reducer(state, { type: 'FLICK', player: 2, disc: 5, vx: 0, vy: 3 })
+    expect(state.currentPlayer).toBe(2)
+    const scored = slide(state)
+    expect(scored.scores).toEqual([1, 0])
+    expect(scored.lastScoredGoal).toBe('top')
+    expect(scored.lastGoalOwn).toBe(false)
+    expect(scored.ownGoals).toEqual([0, 0])
+  })
+
+  it("blames the side whose flick set the puck going, through a knock: a disc knocked into the puck carries its knocker's flick", () => {
+    // Player 2's goalie stands just behind the puck toward player 1's goal (the bottom). Player 1's
+    // forward knocks it from above: the goalie drives the puck down into player 1's own goal, off
+    // player 1's flick, so it's player 1's own goal though player 2's disc touched the puck last.
+    let state = started(1)
+    const discs = state.discs.slice()
+    discs[0] = { ...discs[0], x: board.x + board.discRadius + 4 }
+    discs[1] = { ...discs[1], x: board.x + board.width - board.discRadius - 4 }
+    const goalieY = board.centerY - board.puckRadius - board.discRadius - 2
+    discs[3] = { ...discs[3], x: board.centerX, y: goalieY }
+    discs[2] = { ...discs[2], x: board.centerX, y: goalieY - board.discRadius * 2 - 2 }
+    state = { ...state, discs }
+    state = reducer(state, { type: 'FLICK', player: 1, disc: 2, vx: 0, vy: 16 })
+    const scored = slide(state)
+    expect(scored.scores).toEqual([0, 1])
+    expect(scored.lastScoredGoal).toBe('bottom')
+    expect(scored.lastGoalOwn).toBe(true)
+    expect(scored.ownGoals).toEqual([1, 0])
+  })
+
+  it('forgets who set what moving at each formation', () => {
+    let state = started(1)
+    state = reducer(state, { type: 'FLICK', player: 1, disc: 1, vx: 0, vy: -16 })
+    expect(state.pushedBy[2]).toBe(1)
+    const formed = reducer({ ...state, phase: 'scored', lastScoredGoal: 'top' }, { type: 'FORMATION', board })
+    expect(formed.pushedBy.every((side) => side === null)).toBe(true)
+    expect(formed.pushedBy).toHaveLength(state.discs.length + 1)
+  })
+
   it('reaching the score to win ends the match', () => {
     let state = started(1)
     state = { ...state, scores: [2, 0] }

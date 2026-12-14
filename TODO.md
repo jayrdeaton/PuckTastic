@@ -22,7 +22,21 @@ Deferred to ship SDK 58 the same day:
 
 ## Disc Hockey: the fifth game (built 2026-12-03)
 
-Turn-based hockey with three discs a side, built from `docs/three-on-three.md` (CLAUDE.md, "Disc Hockey"). Left before it ships: a device check (the Stylo's frame rate and CPU think time, the flick's feel), Jay's icon art, new store screenshots and search art for five games, and Jay's calls on the CPU taking Eager play's early flicks and on turning the rink in a wide window (the plan doc's "Left").
+Turn-based hockey with three discs a side, built from `docs/three-on-three.md` (CLAUDE.md, "Disc Hockey"). The Stylo's device check is done (2026-12-14, CLAUDE.md, "Disc Hockey on the LG Stylo 6"): 60 fps with seven bodies; what's slow is the JS thread. Left before it ships:
+
+- ✅ **The two fixes from it** (made 2026-12-14 with Jay's yes): the board no longer renders at every turn change, and the CPU planner's slices run as soon as the JS thread is free (CLAUDE.md, "Release review since 2.2.0"). Measured on the Stylo the same day: the CPU's turn 0.7 to 1.1 s at Medium (was 3.4 to 7.8) and 1.5 to 2.0 s at Hard (was 6.8 to 11.3), 2 Player Aggressive 2 JS stalls a minute (was 25) and flicks showing a median 140 ms after the lift (was 181).
+- **The flick's feel, by hand** (what to try is in that section), and an iPhone and an iPad device.
+- Jay's icon art, new store screenshots and search art for five games, and Jay's calls on the CPU taking Eager play's early flicks and on turning the rink in a wide window (the plan doc's "Left").
+
+## Next release (reviewed 2026-12-14)
+
+The review since 2.2.0 is in CLAUDE.md ("Release review since 2.2.0"). Both fingerprints moved (React Native 0.88.2 and Expo's patches), so it's a native build on every platform before any over-the-air update. Left:
+
+- ✅ **Jay's calls from the review** (2026-12-14, all yes, all made): the two Stylo fixes, Box Hockey's CPU steals planned for the moving puck, Disc Hockey's own goals blamed on whose flick set the puck moving, "disc" in the keywords, and a minor release, 2.3.0 (`apple.version` set).
+- **Before submitting:** new screenshots for five games (Home lists five now, and a Disc Hockey shot); the search art redrawn ("Four Puck Games"); Disc Hockey's icon art; the App Review notes pasted from `store/README.md`.
+- **Google Play's first review:** every step in `store/google-play.md` ("Jay's steps"), the first bundle uploaded by hand. PuckTastic hasn't been built with `gradle/eas.init.gradle` yet, so the first Android build is its first test.
+- **Games-Web:** PuckTastic's card still says "Four tabletop puck games" and `android: 'soon'` (`Games-Web/src/constants/site.ts`); five games once this ships, and the Play link once it's live.
+- **Upstream (web):** the loadout's dial gauges each hold a WebGL context and remount mid-match, which can blank a board in Chrome (CLAUDE.md, "Release review since 2.2.0"); the shell's or hud's to fix.
 
 ## Later: drop the BoxHockey 1.0 import (not before May 2027)
 

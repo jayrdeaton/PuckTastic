@@ -76,8 +76,11 @@ export interface GameState {
   mover: Player | null
   puck: Body
   discs: Body[]
-  // The side that last flicked, for own goals (the puck in your own net on your own shot).
-  lastShooter: Player | null
+  // Whose flick set each piece moving, the puck first and then the discs (physics.ts' TableState), for
+  // own goals: the puck in your own net off your own flick. It was the side that flicked last until
+  // 2026-12-14, so with Slap shot on, a late flick that missed took the blame for the other side's
+  // shot going in.
+  pushedBy: (Player | null)[]
   lastScoredGoal: GoalSide | null
   // Whether the last goal was an own goal (it still counts for the other side).
   lastGoalOwn: boolean

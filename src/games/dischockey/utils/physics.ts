@@ -1,7 +1,7 @@
 import { applyFriction, boardCornerQuadrant, circleVsRoundedCorner } from '@tastic/physics'
 
 import { DISC_MASS_RATIO, DISC_WALL_RESTITUTION, KNOCK_RESTITUTION, KNOCK_SOUND_MIN_IMPACT, MAX_PUCK_SPEED, POCKET_DRIFT, POCKET_DRIFT_MAX_SPEED, SLIDE_DRAG } from '@/games/dischockey/constants/game'
-import { BoardLayout, Body } from '@/games/dischockey/types'
+import { BoardLayout, Body, Player } from '@/games/dischockey/types'
 import { behindGoalLine } from '@/games/dischockey/utils/board'
 import { collideBodies } from '@/shared/rink/bodies'
 import { STOP_THRESHOLD } from '@/shared/rink/constants'
@@ -13,6 +13,11 @@ import { stepRinkPuckOnce } from '@/shared/rink/puck'
 export interface TableState {
   puck: Body
   discs: Body[]
+  // Whose flick set each piece moving, the puck first and then the discs in order, for own goals (the
+  // puck in your own net off your own flick, Jay 2026-12-14). Each knock hands the faster piece's to
+  // the slower one, so a flick blames only what it set going, however many knocks on. Left out, as in
+  // the CPU's playouts, nothing is tracked.
+  pushedBy?: (Player | null)[]
 }
 
 export interface TableFriction {
@@ -197,6 +202,16 @@ export function stepTable(state: TableState, board: BoardLayout, dt: number, fri
 
   let puck = state.puck
   const discs = state.discs.slice()
+  // Copied only when a knock changes it, so a step that hands nothing on keeps the same array.
+  let pushedBy = state.pushedBy
+  // A knock between pieces `a` and `b` (indexes into pushedBy), at their speeds before it.
+  const handOn = (a: number, b: number, speedA: number, speedB: number) => {
+    if (!pushedBy) return
+    const [from, to] = speedA >= speedB ? [a, b] : [b, a]
+    if (pushedBy[from] === null || pushedBy[to] === pushedBy[from]) return
+    if (pushedBy === state.pushedBy) pushedBy = pushedBy.slice()
+    pushedBy[to] = pushedBy[from]
+  }
   let bounced = false
   let knocked = false
   let goalDoorHit: 'top' | 'bottom' | null = null
@@ -213,6 +228,7 @@ export function stepTable(state: TableState, board: BoardLayout, dt: number, fri
         if (!reach(discs[a], discs[b], dr * 2)) continue
         const hit = collideBodies(discs[a], discs[b], dr, dr, 1, 1, KNOCK_RESTITUTION)
         if (!hit.hit) continue
+        if (hit.impact > 0) handOn(a + 1, b + 1, speedOf(discs[a]), speedOf(discs[b]))
         discs[a] = hit.a
         discs[b] = hit.b
         if (hit.impact >= KNOCK_SOUND_MIN_IMPACT) knocked = true
@@ -222,6 +238,7 @@ export function stepTable(state: TableState, board: BoardLayout, dt: number, fri
       if (!reach(puck, discs[a], pr + dr)) continue
       const hit = collideBodies(puck, discs[a], pr, dr, 1, DISC_MASS_RATIO, KNOCK_RESTITUTION)
       if (!hit.hit) continue
+      if (hit.impact > 0) handOn(0, a + 1, speedOf(puck), speedOf(discs[a]))
       puck = capSpeed(hit.a, MAX_PUCK_SPEED)
       discs[a] = hit.b
       if (hit.impact >= KNOCK_SOUND_MIN_IMPACT) knocked = true
@@ -233,7 +250,7 @@ export function stepTable(state: TableState, board: BoardLayout, dt: number, fri
     bounced = bounced || moved.bounced
     goalDoorHit = moved.goalDoorHit ?? goalDoorHit
     puck = { x: moved.x, y: moved.y, vx: moved.vx, vy: moved.vy }
-    if (moved.scored !== null) return { puck, discs, scored: moved.scored, bounced, knocked, goalDoorHit, atRest: false, topSpeed: speedOf(puck) }
+    if (moved.scored !== null) return { puck, discs, pushedBy, scored: moved.scored, bounced, knocked, goalDoorHit, atRest: false, topSpeed: speedOf(puck) }
 
     for (let k = 0; k < discs.length; k++) {
       // A still disc in front of the goal lines that nothing nudged stays where it is.
@@ -254,5 +271,5 @@ export function stepTable(state: TableState, board: BoardLayout, dt: number, fri
   for (let k = 0; k < discs.length; k++) discs[k] = settle(discs[k])
   const all = [puck, ...discs]
   const atRest = all.every((body) => body.vx === 0 && body.vy === 0 && !behindGoalLine(board, body.y))
-  return { puck, discs, scored: null, bounced, knocked, goalDoorHit, atRest, topSpeed: Math.max(...all.map(speedOf)) }
+  return { puck, discs, pushedBy, scored: null, bounced, knocked, goalDoorHit, atRest, topSpeed: Math.max(...all.map(speedOf)) }
 }

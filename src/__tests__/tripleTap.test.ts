@@ -5,9 +5,10 @@
 // (combineAndClampVelocity, the same clamp-to-MAX_SPEED helper the ordinary shot mechanic uses).
 
 import { FRICTION_LEVELS, MAX_SPEED, MIN_FLICK_VELOCITY, MIN_SHOOT_DRAG, TRIPLE_TAP_CLASH_WINDOW_MS, TRIPLE_TAP_TAPS } from '@/games/boxhockey/constants/game'
-import { canTripleTap, combineAndClampVelocity, makeReducer } from '@/games/boxhockey/hooks/useGameState'
+import { canTripleTap, makeReducer } from '@/games/boxhockey/hooks/useGameState'
 import { BoardLayout, ControlScheme, GameState, Player, TripleTapState } from '@/games/boxhockey/types'
 import { planTripleTapSwipe } from '@/games/boxhockey/utils/aiOpponent'
+import { combineAndClampVelocity } from '@/games/boxhockey/utils/physics'
 import { mulberry32 } from '@/testUtils/mulberry32'
 
 // Same synthetic board faceoff.test.ts/turnAlternation.test.ts use.
