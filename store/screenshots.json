@@ -32,28 +32,34 @@
       "alt": "Air Hockey for two players on one phone, red at the bottom and blue at the top, the puck between them."
     },
     {
-      "name": "04-paddles",
+      "name": "04-dischockey",
+      "title": "Disc Hockey, Three a Side",
+      "sub": "Take turns flicking at the puck",
+      "alt": "Disc Hockey against the CPU: three red discs and three blue, the puck sliding between them."
+    },
+    {
+      "name": "05-paddles",
       "title": "Paddles, the Arcade Original",
       "sub": "Get the puck past their paddle",
       "alt": "Paddles against the CPU: the puck crosses the court toward the red paddle, the blue paddle at the far end."
     },
     {
-      "name": "05-breaker",
+      "name": "06-breaker",
       "title": "Break Every Brick",
       "sub": "On your own or head to head",
       "alt": "Breaker played alone: rows of bricks with some knocked out, and the puck heading back to the paddle."
     },
     {
-      "name": "06-boards",
+      "name": "07-boards",
       "title": "Pick Your Board",
       "sub": "Classic, Gauntlet, or Gravity",
       "alt": "Box Hockey's setup screen with the board picker open: Classic, Gauntlet and Gravity."
     },
     {
-      "name": "07-stats",
+      "name": "08-stats",
       "title": "Over 130 Achievements",
       "sub": "Bronze, silver, and gold to earn",
-      "alt": "The Stats screen: a player's wins, goals and streaks, and achievements in bronze, silver and gold."
+      "alt": "The Achievements screen: a player's achievements in bronze, silver and gold, with progress toward the next ones."
     }
   ]
 }

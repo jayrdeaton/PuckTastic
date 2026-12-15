@@ -4,9 +4,9 @@
 // real geometry and colors: computeBoardLayout on the iPhone 17 Pro Max layout (the screenshots' device), Classic,
 // medium puck, Rink off, faceoffZoneCenters/faceoffZoneRadius for the circles, computeGoalWedges for the score arcs,
 // and the dark theme's colors (the pack's seatColors from src/pack.ts, Board's white walls and 25% white lines). The
-// puck's flight is a real shot played out frame by frame on the app's own stepPhysics. The search art fans the four
-// games' screenshot captures out in phones (store/screenshots/raw/iphone/01-boxhockey, 03-airhockey, 04-paddles and
-// 05-breaker, so take the screenshots first).
+// puck's flight is a real shot played out frame by frame on the app's own stepPhysics. The search art fans the five
+// games' screenshot captures out in phones (store/screenshots/raw/iphone/01-boxhockey, 03-airhockey, 04-dischockey,
+// 05-paddles and 06-breaker, so take the screenshots first).
 //
 //   node store/creative/build.mjs
 //
@@ -207,11 +207,11 @@ ${puckAt(frame, 8, 3)}
   // iPhone as on iPad, about 390pt wide on a phone (Jay's App Store screenshots, 2026-11-13; App Store Connect's preview
   // cropping it to the top 1500 was the preview's bug), so ten pixels here are about a point there. The first version,
   // kept to that strip and the template's middle (x 836-3004), read as mostly empty with a 15pt headline and Home's
-  // menu. Now the headline runs across the top at 240px, and under it the four games fan out in phones running off the
-  // bottom, in Home's order: Box Hockey, Air Hockey, Paddles and Breaker, on the app's black lit by the two seats'
-  // colors. Phones from the app-store-prep skill's phone.mjs.
+  // menu. Now the headline runs across the top at 240px, and under it the five games fan out in phones running off the
+  // bottom, in Home's order: Box Hockey, Air Hockey, Disc Hockey, Paddles and Breaker, on the app's black lit by the two
+  // seats' colors. Phones from the app-store-prep skill's phone.mjs.
   const { fan } = await import(pathToFileURL(path.join(path.dirname(CREATIVE), 'phone.mjs')).href)
-  const SHOTS = ['01-boxhockey', '03-airhockey', '04-paddles', '05-breaker'].map((name) => path.join(OUT_DIR, 'raw', 'iphone', `${name}.png`))
+  const SHOTS = ['01-boxhockey', '03-airhockey', '04-dischockey', '05-paddles', '06-breaker'].map((name) => path.join(OUT_DIR, 'raw', 'iphone', `${name}.png`))
   const glow = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`
   const searchFile = page(
     'search',
@@ -220,11 +220,11 @@ ${puckAt(frame, 8, 3)}
     `
 <div class="overlay" style="inset:0;background:radial-gradient(ellipse 1500px 1300px at 1100px 1750px, ${glow(p1, 0.2)} 0%, ${glow(p1, 0)} 100%), radial-gradient(ellipse 1500px 1300px at 2740px 1750px, ${glow(p2, 0.2)} 0%, ${glow(p2, 0)} 100%)"></div>
 <div class="overlay" style="left:0;right:0;top:160px;display:flex;flex-direction:column;align-items:center;gap:40px;text-align:center">
-  <div style="font-size:240px;line-height:1.05;font-weight:700;white-space:nowrap">Four Puck Games</div>
+  <div style="font-size:240px;line-height:1.05;font-weight:700;white-space:nowrap">Five Puck Games</div>
   <div style="font-size:112px;line-height:1.15;font-weight:700;opacity:0.85;white-space:nowrap">Play a Friend or the CPU</div>
   <div style="display:flex;gap:44px"><div style="width:260px;height:18px;border-radius:9px;background:${p1}"></div><div style="width:260px;height:18px;border-radius:9px;background:${p2}"></div></div>
 </div>
-${fan(SHOTS, { top: 980, scale: 0.66, gap: -80, turn: 3, drop: 90, ring: 'rgba(255,255,255,0.2)', shadow: '0 40px 140px rgba(0,0,0,0.8)' })}`
+${fan(SHOTS, { top: 900, scale: 0.53, gap: -50, turn: 3, drop: 70, ring: 'rgba(255,255,255,0.2)', shadow: '0 40px 140px rgba(0,0,0,0.8)' })}`
   )
 
   fs.mkdirSync(path.join(OUT_DIR, 'google-play'), { recursive: true })

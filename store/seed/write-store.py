@@ -56,6 +56,7 @@ root = {
     # Every game's How to Play seen, so no cards open over a shot.
     'boxhockeyGuide': {'versionSeen': 1},
     'airhockeyGuide': {'versionSeen': 1},
+    'dischockeyGuide': {'versionSeen': 1},
     'paddlesGuide': {'versionSeen': 1},
     'breakerGuide': {'versionSeen': 1},
     'profiles': seed['profiles'],
