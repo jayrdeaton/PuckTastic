@@ -13,9 +13,10 @@ function IconDisc({ cx, cy, color, goalie = false }: { cx: number; cy: number; c
   )
 }
 
-// Disc Hockey's icon, a placeholder until Jay's art (re-export it to art/icon.svg and copy the paths
-// over, as the other games' icons): seat 2's triangle at the top, seat 1's at the bottom, each goalie
-// nearest its own edge, and the puck between them.
+// Disc Hockey's icon, drawn here rather than from an Affinity export, and kept as is for now (Jay,
+// 2026-12-15; if art comes later, it goes in art/icon.svg as the other games' icons): seat 2's
+// triangle at the top, seat 1's at the bottom, each goalie nearest its own edge, and the puck between
+// them.
 export function GameIcon({ size, p1Color, p2Color }: GameIconProps) {
   return (
     <Svg width={size} height={size} viewBox='0 0 1024 1024'>
