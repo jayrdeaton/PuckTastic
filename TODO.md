@@ -66,3 +66,7 @@ Just ideas, nothing decided. Suggested order: Curling, Soccer, the Mölkky remak
 ## Guest stats, upstream in every game (planned 2026-12-13)
 
 Jay, 2026-12-13: "abstract that upstream and do it in every game", of the Stats screen's Guest entry, which only CardTastic has. The plan is in `../React-Native-Game-Shell/.claude/CLAUDE.md`, "Guest stats in every game": the shell keeps a guest's stats for every game and `guestStats` goes. Here: `matchStats` and each game's `statsEngine` (Box Hockey, Disc Hockey, Air Hockey, the paddle games) write a guest's bucket the way they write a profile's, so Stats gets a Guest entry here too. Not in the 2026-12 release round. Jay's call when it's built: one Guest entry for every guest at a table, or one per seat.
+
+## Use the shell's `useUnlockToasts` (decided 2026-12-23)
+
+Jay, in DragonHoard: "Yes, move it". The hook is in `@tastic/shell` (its README, "Achievement toasts"), unreleased as of 2026-12-23. When this app moves up from shell 0.32 to the release that has it: import `useUnlockToasts` and `SEAT_TOAST_STACKS` from `@tastic/shell`, delete `src/shared/useUnlockToasts.ts`, and cut `src/__tests__/useUnlockToasts.test.tsx` to its last test ("list no unlocks", which reads this app's source); the rest is in the shell. `SeatToasters` stays here.
