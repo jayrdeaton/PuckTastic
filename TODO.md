@@ -69,4 +69,4 @@ Jay, 2026-12-13: "abstract that upstream and do it in every game", of the Stats 
 
 ## Use the shell's `useUnlockToasts` (decided 2026-12-23)
 
-Jay, in DragonHoard: "Yes, move it". The hook is in `@tastic/shell` (its README, "Achievement toasts"), unreleased as of 2026-12-23. When this app moves up from shell 0.32 to the release that has it: import `useUnlockToasts` and `SEAT_TOAST_STACKS` from `@tastic/shell`, delete `src/shared/useUnlockToasts.ts`, and cut `src/__tests__/useUnlockToasts.test.tsx` to its last test ("list no unlocks", which reads this app's source); the rest is in the shell. `SeatToasters` stays here.
+Jay, in DragonHoard: "Yes, move it". The hook is in `@tastic/shell` (its README, "Achievement toasts") since 0.43.0. When this app moves up from shell 0.32: import `useUnlockToasts` and `SEAT_TOAST_STACKS` from `@tastic/shell`, delete `src/shared/useUnlockToasts.ts`, and cut `src/__tests__/useUnlockToasts.test.tsx` to its last test ("list no unlocks", which reads this app's source); the rest is in the shell. `SeatToasters` stays here.
