@@ -851,3 +851,12 @@ Read for bugs and regressions (`git log v2.2.0..HEAD`, 16 commits, 151 files: Di
 - **Quieter button sounds** (shell 0.32.6), except where the pack brings its own.
 - **Native:** both fingerprints moved (iOS `49186d19` to `6f3ee1fd`, Android `fcae0933` to `8c8a3f80`), so phones need the next build of both, and no over-the-air update from here reaches an older one. The shell needs profile 0.36, which is native on iOS, so Expo's patches came with it.
 - **Checked:** lint, types and tests pass (1,078), no app code changed. On the web at 1200x740: Home, Air Hockey's setup page and Box Hockey's board with How to Play. Not on a phone.
+
+## Shell 0.46.0 (2026-12-27)
+
+@tastic/shell 0.46.0 and @tastic/profile 0.37.0, nothing else to move (the lockfile written with npm 10). What it brings here:
+
+- **A deleted profile takes its stats and unlocks with it,** deleted here or in another game (Jay, 2026-12-27). One only missing from the shared roster keeps them. Android has no shared roster, so a deletion there stays in its own app. No app code changed for it. `useUnlockToasts` comes from the shell since the commit before.
+- **The splash goes after 10 s whatever happens,** with a warning naming what it was waiting for.
+- **Native:** the iOS fingerprint moved (`6f3ee1fd` to `3bf19a68`), Android's didn't (`8c8a3f80`). No build had the old one, so the next build of both is still the one to make.
+- **Checked:** lint, types and tests pass (1,067). On the web: Air Hockey's setup page. Not on a device.
