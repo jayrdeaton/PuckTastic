@@ -1,6 +1,7 @@
 import { Button } from '@rific/feedback-press'
 import { DialogHeader, MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors } from '@tastic/hud'
 import type { Seat as Player } from '@tastic/shell'
+import { useRef, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 
@@ -20,6 +21,7 @@ export interface SeatResultCardsProps {
   // Where the two halves meet: the board's center, in window points, so each half ends on the board's
   // center line (the toasts' frames split there too).
   split: SeatSplit
+  // Called once both players have pressed Play Again.
   onPlayAgain: () => void
   onQuit: () => void
 }
@@ -27,12 +29,23 @@ export interface SeatResultCardsProps {
 // 2 Player's Game Over: one card per seat, each in that seat's half and turned to face it, the way
 // LightCycles' RoundOverDialog splits its round-over cards (Jay, 2026-10-20: the single card only
 // faced player 1). Each card says whether its own player won, with their score first, and has its
-// own Quit and Play Again; either seat's press acts at once, as the single card's did.
+// own Quit and Play Again. Quit acts at once; Play Again waits for both players, as in every 2 Player
+// game (Jay, 2026-12-27). Who has pressed is kept here, so it starts over with each Game Over's cards.
 export function SeatResultCards({ winner, scores, playerColor, playerOnColor, spots, split, onPlayAgain, onQuit }: SeatResultCardsProps) {
   const window = useWindowDimensions()
   // Quit's outlined label is fg, the card's own text color, not Paper's default (the theme's
   // primary), so neither seat's card shows another seat's color (Jay, 2026-10-20).
   const { fg, fgMuted } = useOverlayCardColors()
+
+  const [ready, setReady] = useState<Partial<Record<Player, boolean>>>({})
+  // The same, for both players pressing theirs in one batch.
+  const readyRef = useRef(ready)
+  const requestPlayAgain = (seat: Player) => {
+    const next = { ...readyRef.current, [seat]: true }
+    readyRef.current = next
+    setReady(next)
+    if (SEATS.every((each) => next[each])) onPlayAgain()
+  }
 
   const renderCard = (seat: Player) => {
     const other: Player = seat === 1 ? 2 : 1
@@ -57,8 +70,8 @@ export function SeatResultCards({ winner, scores, playerColor, playerOnColor, sp
           <Button mode='outlined' onPress={onQuit} style={overlayActionStyles.actionButton} textColor={fg}>
             Quit
           </Button>
-          <Button mode='contained' onPress={onPlayAgain} style={overlayActionStyles.actionButton} buttonColor={playerColor[seat]} textColor={playerOnColor[seat]}>
-            Play Again
+          <Button mode='contained' disabled={ready[seat] ?? false} onPress={() => requestPlayAgain(seat)} style={overlayActionStyles.actionButton} buttonColor={playerColor[seat]} textColor={playerOnColor[seat]}>
+            {ready[seat] ? 'Waiting…' : 'Play Again'}
           </Button>
         </View>
       </OverlayCard>

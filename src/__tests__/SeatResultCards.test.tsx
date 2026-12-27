@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native'
 import { Dimensions } from 'react-native'
 
 import { SeatResultCards } from '@/shared/SeatResultCards'
@@ -70,10 +70,30 @@ describe('SeatResultCards', () => {
     }
   })
 
-  it("acts on either seat's press at once", async () => {
-    const { onPlayAgain, onQuit } = await renderCards()
-    await fireEvent.press(within(screen.getByTestId('seat-result-2')).getByText('Play Again'))
+  it('plays again once both players have asked to', async () => {
+    const { onPlayAgain } = await renderCards()
+    const seat1 = within(screen.getByTestId('seat-result-1'))
+    const seat2 = within(screen.getByTestId('seat-result-2'))
+    await fireEvent.press(seat2.getByText('Play Again'))
+    // A second press by the same player doesn't stand in for the other's.
+    await fireEvent.press(seat2.getByText('Waiting…'))
+    expect(onPlayAgain).not.toHaveBeenCalled()
+    await fireEvent.press(seat1.getByText('Play Again'))
     expect(onPlayAgain).toHaveBeenCalledTimes(1)
+  })
+
+  it('plays again once when both press together', async () => {
+    const { onPlayAgain } = await renderCards()
+    const buttons = screen.getAllByText('Play Again')
+    await act(async () => {
+      void fireEvent.press(buttons[0])
+      void fireEvent.press(buttons[1])
+    })
+    expect(onPlayAgain).toHaveBeenCalledTimes(1)
+  })
+
+  it("quits on either seat's press at once", async () => {
+    const { onQuit } = await renderCards()
     await fireEvent.press(within(screen.getByTestId('seat-result-1')).getByText('Quit'))
     expect(onQuit).toHaveBeenCalledTimes(1)
   })

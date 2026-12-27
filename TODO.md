@@ -70,3 +70,54 @@ Jay, 2026-12-13: "abstract that upstream and do it in every game", of the Stats 
 ## Use the shell's `useUnlockToasts` (decided 2026-12-23)
 
 Jay, in DragonHoard: "Yes, move it". The hook is in `@tastic/shell` (its README, "Achievement toasts") since 0.43.0. When this app moves up from shell 0.32: import `useUnlockToasts` and `SEAT_TOAST_STACKS` from `@tastic/shell`, delete `src/shared/useUnlockToasts.ts`, and cut `src/__tests__/useUnlockToasts.test.tsx` to its last test ("list no unlocks", which reads this app's source); the rest is in the shell. `SeatToasters` stays here.
+
+## Code review (2026-12-24)
+
+From the 2026-12-24 review of all eleven released apps. Everything here was found by reading the code, and none of it was reproduced on a device or a simulator. "Reported" marks an item from a reviewer pass that wasn't re-read line by line. `tsc`, ESLint and Jest pass locally (79 suites, 1076 tests). The `useUnlockToasts` decision (2026-12-23) is already in this file and isn't repeated.
+
+### Bugs, worst first
+
+- **Everyone's stats count every 2 Player match as a win and never as a loss (medium).** `getOverallTotals` (`src/shared/hockeyStats.ts:197-204`), with the same shape in `src/shared/HockeyStatsSections.tsx:35`, `src/games/boxhockey/utils/statsEngine.ts:103` and `src/shared/paddleGame/utils/statsEngine.ts:121`. DuelTastic's `statsEngine.ts:104-123` has the right shape.
+- **The CPU's speed is per frame, not per second (medium).** `src/shared/paddleGame/utils/aiOpponent.ts:48-51` and `src/games/airhockey/utils/aiOpponent.ts:96-102` compute `maxStep = tuning.maxApproachSpeed * MAX_PADDLE_SPEED` with no dt, and `JITTER_HOLD_TICKS` and the wander smoothing count ticks (the hooks are `src/shared/paddleGame/hooks/useAIOpponent.ts:32-36` and `src/games/airhockey/hooks/useAIOpponent.ts:27-36`). On a 120 to 144 Hz display the CPU moves 2 to 2.4 times as fast. Whether the native app runs at 120 Hz wasn't checked on a device.
+- **Air Hockey: a fast puck passes through a mallet (medium).** `src/games/airhockey/hooks/useGameState.ts:100-118` tests the puck once per tick at its start position and then moves it the full step. `MAX_SPEED = 22` (`src/games/airhockey/constants/game.ts:7`) is named only in a comment and never applied, and `capSpeed` exists only in `src/games/dischockey/utils/physics.ts`. Fix: cap the speed, and test the mallets inside the puck's substeps or sweep its segment.
+- **Paddles: the re-center on each serve is undone on the next tick (low).** `POINT_SERVE` (`src/shared/paddleGame/hooks/useGameState.ts:232-241`) centers the paddles in state, but `commitPaddle` (`:62-68`) returns `targetY` from `paddleTargetsRef`, which the serve never resets (`:348` and `:378` are the only resets).
+- **Box Hockey face-off: if neither player taps, player 2 always wins it (low).** `src/games/boxhockey/hooks/useFaceoff.ts:94-99` dispatches `faceoffTimeout(1)` first, though the reducer (`src/games/boxhockey/hooks/useGameState.ts:600-619`) calls it a "coin-flip default".
+
+### Checked and clean, and not reached
+
+- **Checked and clean.** The BoxHockey 1 import against the v1.1.0, v1.1.1 and v1.1.3 sources, and Box Hockey's `physics.ts`, `useGameState` reducer, `useTripleTap` and `useAIOpponent`.
+- **Not bugs.** Device-wide goals counting seat 1's side only is documented (`src/games/boxhockey/utils/statsEngine.ts:85-87`). A shooter re-hitting their own slow puck is blocked by `canIntercept` (`src/games/boxhockey/PlayScreen.tsx:787`).
+- **Not reached (not read in full).** Box Hockey's `PlayScreen.tsx`, `Board.tsx`, `board.ts`, `stick.ts`, `aiOpponent.ts` and `faceoff.ts`, `shared/rink`, `shared/motion`, `matchStats.tsx` and others.
+
+### Copies of shared code
+
+- **Achievements.** The standard achievement ids are shared with DuelTastic, and `beatCpuFamily` is defined five times. Both belong in `@tastic/achievements`.
+- **Control scheme helpers, guide slice boilerplate, stats validation primitives and player rankings.** Each is shared with DuelTastic.
+- **Gradle init script.** `gradle/eas.init.gradle` is carried per app (four apps have it). It should come from a package.
+- **Jest mocks.** The reanimated, gesture-handler, expo-router and worklets mocks are written per app (seven to nine variants of each across the fleet). They belong in `@infinitetoken/jest-config`.
+- **`lazySkia`.** `src/shared/lazySkia.tsx` is byte-identical to DuelTastic's and already exported by `@tastic/hud/skia` in the installed hud 0.45.0, so it can be deleted today.
+- **`mulberry32`.** A copy lives in the test utils.
+- **Pack routes and SEO.** The routes are identical to AtlasTastic's and DuelTastic's once comments are stripped, and `src/seo.tsx` differs from DuelTastic's in two description constants. Both belong in `@tastic/shell`.
+- **`plugins/withOptionalFeatures.js`.** Identical in five apps. One config-plugin package would hold it.
+- **`SeatToasters`.** Also in DuelTastic. "Use the shell's `useUnlockToasts` (decided 2026-12-23)" in this file records that it stays here.
+- **`useUnlockToasts`.** Already decided on 2026-12-23. See that section of this file.
+- **Versus stats engine.** About 900 lines across this pack and DuelTastic. `createVersusRecord` in `@tastic/achievements`, built on DuelTastic's shape, would also fix the Everyone's stats bug above.
+
+### Drift from the fleet
+
+- **CPU difficulty ids.** The two packs name the middle difficulty differently (`normal` and `medium`) (reported). See the decision below.
+- **Deploy workflow.** `deploy.yml` comes in two variants across the seven apps that have one, runs the tests twice per deploy, and runs on Node 22 while Vercel builds on a newer Node (there is no `engines` field or `.nvmrc`). One reusable workflow would cover all seven.
+- **`EXPO_PUBLIC_ENABLE_DEV_TOOLS`.** Set in `eas.json` and read nowhere.
+- **`.gitignore`.** One of eleven variants across the fleet. It is a fingerprint input, so align it only alongside a native build.
+- **Lint rules.** The feedback-press rule is off here. See the decision below.
+- **Package name.** `package.json` still says `box-hockey`.
+- **Packages behind.** `@rific/auto-paper` 0.15.2 (latest 0.19.1), `@rific/feedback-press` 0.15.0 (0.15.1), `@tastic/hud` 0.45.0 (0.53.0), `@tastic/profile` 0.35.0 (0.36.0), `@tastic/shell` 0.32.0 (0.45.0), expo `~58.1.3` (58.1.5 elsewhere).
+- **Path alias.** `@/*` maps to `./src/*` here and in AtlasTastic and DuelTastic. The other eight apps map it to the repo root.
+- **`test-renderer`.** Used by the tests but not declared in `package.json`.
+- **`typescript` range.** `~6.0.3` here, `^6.0.3` in most apps.
+
+### Decided by Jay (2026-12-27)
+
+- **CPU difficulty ids stay as they are.** A shared stats engine takes them as a parameter, so no saved stats are migrated.
+- **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** It is on in AtlasTastic and Lumber only today.
+- **Play Again waits for both players in every 2 Player game.** Done 2026-12-27, not released: all in `src/shared/SeatResultCards.tsx`. Checked in a browser with Paddles, side by side; not on a phone or face to face.
