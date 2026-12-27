@@ -111,7 +111,7 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **`.gitignore`.** One of eleven variants across the fleet. It is a fingerprint input, so align it only alongside a native build.
 - **Lint rules.** The feedback-press rule is off here. See the decision below.
 - **Package name.** `package.json` still says `box-hockey`.
-- **Packages behind.** `@rific/auto-paper` 0.15.2 (latest 0.19.1), `@rific/feedback-press` 0.15.0 (0.15.1), `@tastic/hud` 0.45.0 (0.53.0), `@tastic/profile` 0.35.0 (0.36.0), `@tastic/shell` 0.32.0 (0.45.0), expo `~58.1.3` (58.1.5 elsewhere).
+- **Packages behind.** Done 2026-12-27, with @tastic/shell 0.45.1 (`.claude/CLAUDE.md`, "Shell 0.45.1"). Both fingerprints moved, so phones need a new build.
 - **Path alias.** `@/*` maps to `./src/*` here and in AtlasTastic and DuelTastic. The other eight apps map it to the repo root.
 - **`test-renderer`.** Used by the tests but not declared in `package.json`.
 - **`typescript` range.** `~6.0.3` here, `^6.0.3` in most apps.

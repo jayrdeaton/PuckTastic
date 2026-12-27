@@ -840,3 +840,14 @@ Read for bugs and regressions (`git log v2.2.0..HEAD`, 16 commits, 151 files: Di
 
 - **Minor, left:** Disc Hockey's flick fires even when the gesture is cancelled (`onEnd` ignores `success`) and `FLICK` is taken while paused (Box Hockey's input has the same pattern); pausing during the coin flip restarts its 1.95 s timer on resume; Edge Guard holds only while pieces slide (the turn's wait is between shots, as in Box Hockey). Air Hockey (all low): a held mallet in the Rink pocket can push the puck back out through the door, a fast diagonal finger can carry a held mallet past a post (only where it ends up is checked), and free mallets' puck hits aren't swept.
 - **Web, pre-existing and upstream:** every loadout dial is `@tastic/hud`'s `TriggerGauge`, a Skia canvas with its own WebGL context, and the loadout stays mounted under the play screen and remounts all its gauges on many changes, during a 2 Player match too: 6 to 9 new contexts at a time. Chrome keeps 16 and drops the oldest, which can be the board's: once in this check a Box Hockey board went blank after the face-off and came back with a divider missing. The live 2.2.0 site does the same (its gauges remount in batches mid-match, with Chrome's "Too many active WebGL contexts"), so it isn't from this release. The fix is in the shell or hud (gauges that don't each hold a context on the web, or that don't remount).
+
+## Shell 0.45.1 (2026-12-27)
+
+@tastic/shell 0.45.1 (from 0.32.0), hud 0.53.0 (from 0.45.0), profile 0.36.0, @rific/auto-paper 0.19.1 (from 0.15.2), feedback-press 0.15.1, splash-gate 0.3.0, Expo's packages at what SDK 58 now expects (expo 58.1.5, expo-router 58.1.2, worklets 0.13.3) and the other dependencies, the lockfile written with npm 10. Jay, 2026-12-27, after AlphaTastic: "The other games need this update too". What the shell added in between is mostly opt-in; what shows here:
+
+- **Home's rules buttons are gone** (shell 0.35, Jay's default for every pack): a game's rules open from Settings.
+- **Toasts sit at the top, below the header** (shell 0.32.7 and 0.34), where they came up from the bottom.
+- **Against a CPU or alone,** seat 2's color moves clear of seat 1's when the two are close (shell 0.36), never saved.
+- **Quieter button sounds** (shell 0.32.6), except where the pack brings its own.
+- **Native:** both fingerprints moved (iOS `49186d19` to `6f3ee1fd`, Android `fcae0933` to `8c8a3f80`), so phones need the next build of both, and no over-the-air update from here reaches an older one. The shell needs profile 0.36, which is native on iOS, so Expo's patches came with it.
+- **Checked:** lint, types and tests pass (1,078), no app code changed. On the web at 1200x740: Home, Air Hockey's setup page and Box Hockey's board with How to Play. Not on a phone.
