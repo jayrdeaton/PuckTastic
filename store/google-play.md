@@ -61,7 +61,7 @@ Part of the Tastic family of games.
 Open source on GitHub: https://github.com/jayrdeaton/PuckTastic
 ```
 
-**Release notes** for the first release (500 at most): `PuckTastic's first release on Android.`
+**Release notes** for the first release, 2.3.0 (500 at most): `PuckTastic's first release on Android.` Nothing went live on Play before it, so no list of changes. A version's own notes start with the next one.
 
 **Graphics** (in `store/screenshots/google-play/`, gitignored):
 

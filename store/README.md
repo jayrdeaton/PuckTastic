@@ -13,7 +13,7 @@ For 2.0.0:
 3. **Create version 2.0.0** in App Store Connect (iOS App, +, Version) if `eas metadata:push` doesn't make it.
 4. **Push the listing:** `eas metadata:push`. It renames the record to PuckTastic (title and subtitle) and sends the description, keywords, promotional text, What's New and URLs. If Apple says the name is taken, the fix is a longer name that keeps the brand ("PuckTastic: Puck Games"); the home-screen label (`app.json`'s `expo.name`) can stay PuckTastic.
 5. **App Privacy and age rating:** change App Privacy to the two expo-updates types (below; 1.1.1 said Data Not Collected), and answer the age rating questionnaire by hand (below). `store.config.json` no longer carries it, because eas-cli 27.7 can't send the Social Media answer and a push with it fails at the end.
-6. **Screenshots and art:** delete the old Box Hockey screenshots, upload the three sets in `store/screenshots/`, and the header and search art (below).
+6. **Screenshots and art:** delete the old Box Hockey screenshots, upload the two sets in `store/screenshots/` (`iphone-medium/` and `ipad/`), and the header and search art (below).
 7. **App Review notes:** replace the old notes with the ones below (the old ones describe Lock Orientation, which is gone).
 8. **Pick the build** for 2.0.0, and **Add for Review**.
 9. **Release:** automatic after approval (Jay, 2026-11-12: nothing to wait for).
@@ -52,10 +52,9 @@ The description says "over 130 achievements", a floor rather than the exact coun
 
 ## Screenshots (uploaded by hand)
 
-Three sets, the same shots and captions in each, in `store/screenshots/` (gitignored, like the raw captures they're made from):
+Two sets, the same shots and captions in each, in `store/screenshots/` (gitignored, like the raw captures they're made from):
 
 - `iphone-medium/` (1206x2622): **required.** App Store Connect's iPhone slot is "iPhone with Dynamic Island (medium display)", labelled 6.1"/6.3", and only takes 1206x2622 or 1179x2556. Composed from the 6.9" captures, scaled.
-- `iphone/` (6.9", 1320x2868): optional slot.
 - `ipad/` (13", 2064x2752): required because `ios.supportsTablet` is on.
 
 Check Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) before each release. iPhone Duo (the foldable) gets its own optional slot, required from April 2027 for builds on the iOS 27.1 SDK or later: capture it on a Duo simulator once Xcode has one. The order in the folder is the upload order; the first three are what search results show. The captions are in `store/screenshots.json`.
@@ -133,7 +132,7 @@ The tools (simulator setup, the slim build, frame picking, the compositor, the a
    - **06-breaker:** `--mode solo`, Breaker, Ready, record, then hold a finger on your side for 20 s, moving it slowly from side to side. Use a frame with some bottom-row bricks gone and the puck coming off them, before Out of Lives.
    - **07-boards:** the default seed, Box Hockey, open the Board dropdown (the first row).
    - **08-stats:** the trophy on Home, then the Achievements tab.
-4. The skill's `compose.mjs store/screenshots.json` (every set, Android's included), or `--devices iphone,iphone-medium,ipad` for the iOS sets alone
+4. The skill's `compose.mjs store/screenshots.json` (every set, Android's included), or `--devices iphone-medium,ipad` for the iOS sets alone
 5. Clear Sam and Riley out of the simulators' shared Tastic roster, or the next app shot on them shows them too: PuckTastic copies its seeded profiles into the empty App Group (`@tastic/profile`'s `resolveInitialProfiles`). Shut the simulators down, then remove `sharedProfiles` from `group.com.infinitetoken.tastic.plist` in each one's `data/Containers/Shared/AppGroup/<id>/Library/Preferences/` (`plutil -remove sharedProfiles <plist>`)
 
 The seed writes `pucktastic:root` with the pack's store keys (`boxhockeySettings`, `boxhockeyAchievements`, `opponent` and so on), so it needs a PuckTastic build (from 2026-10-24); an older install ignores it and opens with sound on and How to Play unseen.

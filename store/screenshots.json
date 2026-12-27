@@ -7,7 +7,6 @@
     "#000000"
   ],
   "devices": [
-    "iphone",
     "iphone-medium",
     "ipad",
     "android"
