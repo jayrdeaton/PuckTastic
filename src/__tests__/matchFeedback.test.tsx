@@ -22,8 +22,7 @@ jest.mock('@/shared/useGameSound', () => {
 jest.mock('@rific/feedback-press', () => ({
   useVibration: () => ({ short: () => mockBuzzed.push('short'), notification: () => mockBuzzed.push('notification') })
 }))
-jest.mock('@tastic/shell', () => ({ useProfiles: () => ({ profiles: [], lastSelected: {} }) }))
-jest.mock('@/shared/useUnlockToasts', () => ({ SEAT_TOAST_STACKS: {}, useUnlockToasts: () => () => {} }))
+jest.mock('@tastic/shell', () => ({ SEAT_TOAST_STACKS: {}, useProfiles: () => ({ profiles: [], lastSelected: {} }), useUnlockToasts: () => () => {} }))
 
 type Props = { scores: number[]; phase: string }
 

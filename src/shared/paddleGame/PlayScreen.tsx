@@ -6,7 +6,7 @@ import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { rotateInsets, useBackgroundPause, useOrientationState } from '@tastic/core'
 import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
 import { ProfileChip } from '@tastic/profile'
-import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles } from '@tastic/shell'
+import { humanSeatsFor, liveplayActions, safeBack, SEAT_TOAST_STACKS, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles, useUnlockToasts } from '@tastic/shell'
 import { needsSharedNeutralZone } from '@tastic/split-screen'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
@@ -34,7 +34,6 @@ import { seatResultSpots } from '@/shared/paddleGame/utils/seatResultSpots'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
 import { useGameSound } from '@/shared/useGameSound'
-import { SEAT_TOAST_STACKS, useUnlockToasts } from '@/shared/useUnlockToasts'
 
 // Converts a point expressed in the board's own LOCAL coordinate space (the same frame board.x/y/
 // paddleX live in) into a real, absolute screen position - the exact inverse of TouchInputLayer's

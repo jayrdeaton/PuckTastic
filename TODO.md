@@ -67,13 +67,9 @@ Just ideas, nothing decided. Suggested order: Curling, Soccer, the Mölkky remak
 
 Jay, 2026-12-13: "abstract that upstream and do it in every game", of the Stats screen's Guest entry, which only CardTastic has. The plan is in `../React-Native-Game-Shell/.claude/CLAUDE.md`, "Guest stats in every game": the shell keeps a guest's stats for every game and `guestStats` goes. Here: `matchStats` and each game's `statsEngine` (Box Hockey, Disc Hockey, Air Hockey, the paddle games) write a guest's bucket the way they write a profile's, so Stats gets a Guest entry here too. Not in the 2026-12 release round. Jay's call when it's built: one Guest entry for every guest at a table, or one per seat.
 
-## Use the shell's `useUnlockToasts` (decided 2026-12-23)
-
-Jay, in DragonHoard: "Yes, move it". The hook is in `@tastic/shell` (its README, "Achievement toasts") since 0.43.0. When this app moves up from shell 0.32: import `useUnlockToasts` and `SEAT_TOAST_STACKS` from `@tastic/shell`, delete `src/shared/useUnlockToasts.ts`, and cut `src/__tests__/useUnlockToasts.test.tsx` to its last test ("list no unlocks", which reads this app's source); the rest is in the shell. `SeatToasters` stays here.
-
 ## Code review (2026-12-24)
 
-From the 2026-12-24 review of all eleven released apps. Everything here was found by reading the code, and none of it was reproduced on a device or a simulator. "Reported" marks an item from a reviewer pass that wasn't re-read line by line. `tsc`, ESLint and Jest pass locally (79 suites, 1076 tests). The `useUnlockToasts` decision (2026-12-23) is already in this file and isn't repeated.
+From the 2026-12-24 review of all eleven released apps. Everything here was found by reading the code, and none of it was reproduced on a device or a simulator. "Reported" marks an item from a reviewer pass that wasn't re-read line by line. `tsc`, ESLint and Jest pass locally (79 suites, 1076 tests).
 
 ### Bugs, worst first
 
@@ -99,8 +95,8 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **`mulberry32`.** A copy lives in the test utils.
 - **Pack routes and SEO.** The routes are identical to AtlasTastic's and DuelTastic's once comments are stripped, and `src/seo.tsx` differs from DuelTastic's in two description constants. Both belong in `@tastic/shell`.
 - **`plugins/withOptionalFeatures.js`.** Identical in five apps. One config-plugin package would hold it.
-- **`SeatToasters`.** Also in DuelTastic. "Use the shell's `useUnlockToasts` (decided 2026-12-23)" in this file records that it stays here.
-- **`useUnlockToasts`.** Already decided on 2026-12-23. See that section of this file.
+- **`SeatToasters`.** Also in DuelTastic. It stays here (decided 2026-12-23).
+- **`useUnlockToasts`.** Done 2026-12-27, not released: it comes from `@tastic/shell`.
 - **Versus stats engine.** About 900 lines across this pack and DuelTastic. `createVersusRecord` in `@tastic/achievements`, built on DuelTastic's shape, would also fix the Everyone's stats bug above.
 
 ### Drift from the fleet

@@ -1,10 +1,9 @@
 import { useVibration } from '@rific/feedback-press'
 import { type AchievementDefinition, broadcastDeviceUnlocks } from '@tastic/achievements'
-import { useProfiles } from '@tastic/shell'
+import { SEAT_TOAST_STACKS, useProfiles, useUnlockToasts } from '@tastic/shell'
 import { useEffect, useRef } from 'react'
 
 import { useGameSound } from '@/shared/useGameSound'
-import { SEAT_TOAST_STACKS, useUnlockToasts } from '@/shared/useUnlockToasts'
 
 // What a hockey match plays and buzzes the same way in every hockey, one copy since 2026-12-05 (Jay:
 // the hockeys' repeated code shared, matching Box Hockey's look and feel). Box Hockey, Air Hockey and

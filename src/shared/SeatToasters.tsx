@@ -1,9 +1,8 @@
 import { Toaster } from '@rific/toaster'
+import { SEAT_TOAST_STACKS } from '@tastic/shell'
 import { type ReactNode, useCallback } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { type EdgeInsets, SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context'
-
-import { SEAT_TOAST_STACKS } from '@/shared/useUnlockToasts'
 
 /** Where one 2 Player seat's toasts go: the half of the window that's theirs, and the angle they read it at (180 for the far seat face to
  * face, 0 otherwise). */
