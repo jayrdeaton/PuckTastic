@@ -1,5 +1,4 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { useKeepAwake } from '@rific/core'
 import { useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
 import { useBackgroundPause } from '@tastic/core'
@@ -61,7 +60,6 @@ export default function GameScreen() {
   const { confirmVisible, requestBack, cancelBack } = useQuitConfirmation(() => hasProgressRef.current, safeBack)
   const guideCovering = useGuideCovering()
   const { backgroundPaused, resume } = useBackgroundPause(() => phase !== 'gameOver' && !settingsOpen && !confirmVisible && !guideCovering)
-  useKeepAwake('game')
   const paused = settingsOpen || confirmVisible || backgroundPaused || guideCovering
 
   const { state, live, onStep, drawn, flick, coinFlipDone, shotClockOut, resetGame } = useGameState(board, rules, paused)

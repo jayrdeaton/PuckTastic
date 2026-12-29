@@ -131,7 +131,7 @@ Notes: `notes/match-screen.md`.
 - **2 Player's Game Over is one card per seat,** in that player's half, facing them. Quit acts at once; Play Again waits for both players (Jay).
 - **Unlocks are toasts, never lines on a card.** In 2 Player each seat's stack sits in that player's half, turned to face them (`SeatToasters`), at the same spots as the result cards.
 - **The hockeys' sounds, haptics and results go through `src/shared/useMatchFeedback.ts`:** the bounce, the goal (only when a score goes up, or Play Again cheers), the fanfare, the recorded match, the unlocks.
-- The screen stays awake during a match (`useKeepAwake`), unless Settings turns it off.
+- The shell's `PlayRoute` keeps the screen on during a match, unless Settings turns it off. A play screen never calls `useKeepAwake` itself.
 
 ## Rotation, tablets and computers
 
