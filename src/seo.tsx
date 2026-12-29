@@ -19,6 +19,8 @@ export const GAME_DESCRIPTION = 'One of five tabletop puck games in PuckTastic, 
 const HOME_NAME = pack.name
 /** A game's name in its page's title */
 const gameName = (game: Game) => game.title
+/** Its App Store listing, which Safari on an iPhone or iPad offers in a banner over every page (page, below) */
+export const APP_STORE_ID = '6824717751'
 
 type Game = (typeof games)[number]
 
@@ -42,6 +44,7 @@ function page({ title, description, path, index = true }: { title: string; descr
     alternates: { canonical: url },
     openGraph: { type: 'website', siteName: SITE_NAME, title, description, url, images: [OG_IMAGE] },
     twitter: { card: 'summary_large_image', title, description, images: [OG_IMAGE.url] },
+    itunes: { appId: APP_STORE_ID },
     ...(index ? {} : { robots: 'noindex' })
   }
 }

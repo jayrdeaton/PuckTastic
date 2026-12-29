@@ -7,7 +7,7 @@ import * as editProfileRoute from '@/app/profile/[id]'
 import * as profilesRoute from '@/app/profiles'
 import * as statsRoute from '@/app/stats'
 import { games } from '@/pack'
-import { GAME_DESCRIPTION, gameMetadata, gamePath, homeMetadata, PACK_DESCRIPTION, screenMetadata } from '@/seo'
+import { APP_STORE_ID, GAME_DESCRIPTION, gameMetadata, gamePath, homeMetadata, PACK_DESCRIPTION, screenMetadata } from '@/seo'
 
 // The web build's titles, descriptions, canonical links and link previews (src/seo.tsx). build:web serves the export
 // under /pucktastic, which Expo inlines as EXPO_BASE_URL.
@@ -74,6 +74,11 @@ describe('the web pages', () => {
 
   it('export Home from its route', () => {
     expect(metadataOf(homeRoute)).toEqual(homeMetadata())
+  })
+
+  it("offer the App Store's PuckTastic on every page (Safari's Smart App Banner)", () => {
+    expect(APP_STORE_ID).toBe('6824717751')
+    for (const meta of [homeMetadata(), ...games.map((g) => gameMetadata(g.id)), screenMetadata('Stats', '/stats')]) expect(meta.itunes).toEqual({ appId: APP_STORE_ID })
   })
 
   it('use no em or en dashes', () => {
