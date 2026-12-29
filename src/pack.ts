@@ -36,6 +36,12 @@ export const pack: PackDefinition = {
   // edges, and with Rink the pocket behind player 1's goal sits in Android's gesture strip, where one
   // sideways drag switched apps mid-match. A saved setting stays as it was.
   edgeGuardDefault: true,
+  // Its web pages in search results and link previews.
+  seo: {
+    description: 'Five tabletop puck games in one: Box Hockey, Air Hockey, Disc Hockey, Paddles and Breaker. Play the CPU or a friend across the table, free in your browser with no ads.',
+    gameDescription: 'One of five tabletop puck games in PuckTastic, free in your browser with no ads.',
+    appStoreId: '6824717751'
+  },
   otaVersion: release.otaVersion
 }
 

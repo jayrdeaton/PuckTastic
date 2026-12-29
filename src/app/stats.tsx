@@ -1,15 +1,15 @@
-import { StatsScreen } from '@tastic/shell'
+import { PageTitle, screenMetadata, StatsScreen } from '@tastic/shell'
 import type { GenerateMetadataFunction } from 'expo-router/server'
 
-import { PageTitle, screenMetadata, screenTitle } from '@/seo'
+import { pack } from '@/pack'
 
-// Kept out of search results (src/seo.tsx)
-export const generateMetadata: GenerateMetadataFunction = () => screenMetadata('Stats', '/stats')
+// Kept out of search results (pack.ts's seo)
+export const generateMetadata: GenerateMetadataFunction = () => screenMetadata(pack, 'Stats', '/stats')
 
 export default function Stats() {
   return (
     <>
-      <PageTitle title={screenTitle('Stats')} />
+      <PageTitle name='Stats' />
       <StatsScreen />
     </>
   )

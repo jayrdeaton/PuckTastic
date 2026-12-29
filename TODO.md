@@ -93,7 +93,7 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **Jest mocks.** The reanimated, gesture-handler, expo-router and worklets mocks are written per app (seven to nine variants of each across the fleet). They belong in `@infinitetoken/jest-config`.
 - **`lazySkia`.** `src/shared/lazySkia.tsx` is byte-identical to DuelTastic's and already exported by `@tastic/hud/skia` in the installed hud 0.45.0, so it can be deleted today.
 - **`mulberry32`.** A copy lives in the test utils.
-- **Pack routes and SEO.** The routes are identical to AtlasTastic's and DuelTastic's once comments are stripped, and `src/seo.tsx` differs from DuelTastic's in two description constants. Both belong in `@tastic/shell`.
+- **Pack routes.** The routes are identical to AtlasTastic's and DuelTastic's once comments are stripped, so they belong in `@tastic/shell`. (The web page titles moved there in 0.47.0.)
 - **`plugins/withOptionalFeatures.js`.** Identical in five apps. One config-plugin package would hold it.
 - **`SeatToasters`.** Also in DuelTastic. It stays here (decided 2026-12-23).
 - **`useUnlockToasts`.** Done 2026-12-27, not released: it comes from `@tastic/shell`.
