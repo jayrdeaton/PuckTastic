@@ -105,7 +105,7 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 - **Deploy workflow.** `deploy.yml` comes in two variants across the seven apps that have one, runs the tests twice per deploy, and runs on Node 22 while Vercel builds on a newer Node (there is no `engines` field or `.nvmrc`). One reusable workflow would cover all seven.
 - **`EXPO_PUBLIC_ENABLE_DEV_TOOLS`.** Set in `eas.json` and read nowhere.
 - **`.gitignore`.** One of eleven variants across the fleet. It is a fingerprint input, so align it only alongside a native build.
-- **Lint rules.** The feedback-press rule is off here. See the decision below.
+- **Lint rules.** The feedback-press rule is on here since 2026-12-30, from `@infinitetoken/eslint-config` 0.3.0's `/expo` preset.
 - **Package name.** `package.json` still says `box-hockey`.
 - **Packages behind.** Done 2026-12-27, with @tastic/shell 0.45.1 (`.claude/CLAUDE.md`, "Shell 0.45.1"). Both fingerprints moved, so phones need a new build.
 - **Path alias.** `@/*` maps to `./src/*` here and in AtlasTastic and DuelTastic. The other eight apps map it to the repo root.
@@ -115,5 +115,5 @@ From the 2026-12-24 review of all eleven released apps. Everything here was foun
 ### Decided by Jay (2026-12-27)
 
 - **CPU difficulty ids stay as they are.** A shared stats engine takes them as a parameter, so no saved stats are migrated.
-- **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** It is on in AtlasTastic and Lumber only today.
+- **Feedback-press lint rule: on for every app, through `@infinitetoken/eslint-config`.** Done here 2026-12-30, not released: its 1 raw pressable is feedback-press's.
 - **Play Again waits for both players in every 2 Player game.** Done 2026-12-27, not released: all in `src/shared/SeatResultCards.tsx`. Checked in a browser with Paddles, side by side; not on a phone or face to face.

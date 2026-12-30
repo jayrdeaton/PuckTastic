@@ -1,11 +1,11 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { useVibration } from '@rific/feedback-press'
+import { Pressable, useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
 import { useBackgroundPause } from '@tastic/core'
 import { MONO_FONT, useQuitConfirmation } from '@tastic/hud'
 import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering } from '@tastic/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 import { useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -164,7 +164,7 @@ export default function GameScreen() {
   // Who the coin lands on: the side to move first, while the coin flip is on. Player 1 the rest of the
   // match, so the turn passing doesn't render the board (see Board's `coinWinner`).
   const coinWinner: Player = phase === 'coinFlip' ? currentPlayer : 1
-  // On touch-down with Box Hockey's click and haptic (its stableCoinFlipTap).
+  // On touch-down with Box Hockey's click and haptic (its stableCoinFlipTap), played here, so the Pressable's own are off.
   const startCoinFlip = useCallback(() => {
     if (flippedMatch === matchIndex) return
     setFlippedMatch(matchIndex)
@@ -203,7 +203,7 @@ export default function GameScreen() {
       <View style={[styles.local, { width: localSize.width, height: localSize.height }]}>
         <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} coinWinner={coinWinner} showWalls={desktopBoard} />
         <TouchInputLayer humanSeats={humanPlayers} enabled={!paused && phase !== 'coinFlip'} width={localSize.width} height={localSize.height} drawn={drawn} mover={moverShared} aim={aim} onFlick={onFlick} onTouchDown={onTouchDown} onCancelLineCross={onCancelLineCross} />
-        {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' style={StyleSheet.absoluteFill} onPressIn={startCoinFlip} />}
+        {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' hapticDisabled soundDisabled style={StyleSheet.absoluteFill} onPressIn={startCoinFlip} />}
       </View>
 
       {ownGoalSide !== null && (
