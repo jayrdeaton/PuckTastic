@@ -261,6 +261,16 @@ Questions the notes left with Jay that `TODO.md` doesn't list. When one is answe
 - **Box Hockey's face-off card** says "your own half", which hud's README keeps for two-player cards (`how-to-play.md`).
 - **Disc Hockey and pass and play:** left off, and put to Jay as a question (`package-releases.md`).
 
+## Asking for a rating
+
+`@rific/review-prompt` asks for a store rating after three good moments, three days after the first launch, once a version and 120 days apart. Not released yet, and not seen in a build of this app.
+
+- **What counts here:** a match a person won (`SeatResultCards` for 2 Player, `VsCpuResultCard` against the CPU), and a wall cleared alone in Breaker (`paddleGame/PlayScreen.tsx`).
+- **`useGoodMoment` (`src/shared/reviewPrompt.ts`) waits a beat first,** and leaving or playing again before then drops it, so the prompt can't come up over the next game.
+- **Never from a button, and never a question first** ("Do you like this game?"): Google Play doesn't allow the question, and the system may show nothing.
+- **The root layout imports `src/shared/reviewPrompt.ts`,** since creating the prompt is what notes the day the app was first opened. On the web it does nothing.
+- **`expo-store-review` is native,** so this needs a new build: an over-the-air update made after it doesn't reach the builds before it.
+
 ## Index of the notes
 
 Every section title this file had before 2026-12-29, by the file in `.claude/notes/` that has it now.

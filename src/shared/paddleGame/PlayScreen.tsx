@@ -30,6 +30,7 @@ import { Player, Settings } from '@/shared/paddleGame/types'
 import { computeBoardLayout } from '@/shared/paddleGame/utils/board'
 import { tiltControlActiveFor } from '@/shared/paddleGame/utils/gameMode'
 import { seatResultSpots } from '@/shared/paddleGame/utils/seatResultSpots'
+import { useGoodMoment } from '@/shared/reviewPrompt'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
 import { useGameSound } from '@/shared/useGameSound'
@@ -352,6 +353,9 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
     }
     prevPhaseRef.current = phase
   }, [phase, scores, scoreToWin, aiPlayer, aiDifficulty, ballSpeed, lastSelected, gameMode, recordMatchOutcome, isSolo, lives, bricks, recordSoloOutcome, profiles, showUnlockToasts])
+
+  // Every brick cleared playing alone counts toward asking for a rating. A match against someone is counted by its own card.
+  useGoodMoment(phase === 'gameOver' && isSolo && lives > 0)
 
   // ─── Floating UI placement ─────────────────────────────────────────────────
   // The score labels live OUTSIDE the board's own rotated container

@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 
+import { useGoodMoment } from '@/shared/reviewPrompt'
 import { seatHalfRect, type SeatSplit, type SeatToastSpot } from '@/shared/SeatToasters'
 
 const SEATS: readonly Player[] = [1, 2]
@@ -36,6 +37,8 @@ export function SeatResultCards({ winner, scores, playerColor, playerOnColor, sp
   // Quit's outlined label is fg, the card's own text color, not Paper's default (the theme's
   // primary), so neither seat's card shows another seat's color (Jay, 2026-10-20).
   const { fg, fgMuted } = useOverlayCardColors()
+  // 2 Player always has a person winning, which counts toward asking for a rating.
+  useGoodMoment(true)
 
   const [ready, setReady] = useState<Partial<Record<Player, boolean>>>({})
   // The same, for both players pressing theirs in one batch.

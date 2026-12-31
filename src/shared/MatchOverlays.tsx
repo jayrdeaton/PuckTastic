@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native'
 import { Text } from 'react-native-paper'
 
 import { ConfirmDialog } from '@/shared/matchChrome'
+import { useGoodMoment } from '@/shared/reviewPrompt'
 
 // What every two-seat match shows over its board, one copy since 2026-12-05 (Jay: the hockeys'
 // repeated code shared, matching Box Hockey's look and feel): the colored score line, Quit Match?
@@ -72,6 +73,8 @@ export interface VsCpuResultCardProps {
 export function VsCpuResultCard({ winner, scoreLine, playerColor, playerOnColor, onPlayAgain, onQuit, children }: VsCpuResultCardProps) {
   const { fg: cardFg } = useOverlayCardColors()
   const loser: Seat = winner === 1 ? 2 : 1
+  // Beating the CPU counts toward asking for a rating; losing to it doesn't.
+  useGoodMoment(winner === 1)
   return (
     <OverlayBackdrop style={styles.backdrop}>
       <OverlayCard style={styles.card}>

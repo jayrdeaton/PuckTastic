@@ -1,3 +1,5 @@
+import '@/shared/reviewPrompt'
+
 import { setReloadSplash } from '@rific/updater'
 import { RootLayout } from '@tastic/shell'
 
