@@ -2,6 +2,13 @@
 
 Detail and history behind `.claude/CLAUDE.md`, moved here word for word on 2026-12-29. When two entries disagree, the later date wins.
 
+
+## Bigger scores at a computer (2026-12-30)
+
+The digits were 16pt whatever the court's size, so on a court 668 across they were hard to read. Jay: "Make them bigger". At a computer (`useAtComputer`) `scoreLabelSize` (`utils/board.ts`) scales the digits, their box and their gaps by the court's short side over 360, a phone's proportions, so about 30pt there. Still faded, still by the center line, never smaller than on a phone. The box has to stay inside Breaker's 8% margin beside the shared bricks (`boardGeometry.test.ts`). A tablet's app keeps the small ones.
+
+Checked in Chrome at 1280 by 800, 800 by 1100 and 390 by 844.
+
 ## Paddle labels and chips on screen (2026-11-06)
 
 Jay: fix the paddle games' score labels and back/settings chips, which hung half off-screen on the iPad and read sideways in a tall window. Each was centered 16 to 20pt in from a corner of the court, and on an iPad the court reaches the window's edge (its insets are small); they also took the court's own -90 turn, so a phone held upright read them sideways, as it had since the court was first turned for a portrait hold.

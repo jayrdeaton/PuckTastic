@@ -124,6 +124,20 @@ export function buildSharedBrickField(board: BoardLayout): Brick[] {
 // inside board.ts itself (board.ts stays orientation-agnostic; game.tsx decides which real
 // width/height to feed it based on live orientationMode).
 
+// A score's digits and the box they sit in on screen (it's drawn upright, so these are screen sizes
+// whatever the court's turn), as half sizes since each is placed by its center, and how far that box
+// keeps from the side wall and from the center line. Small, so it tucks in between the wall and
+// Breaker's shared bricks (SHARED_BRICK_FIELD_Y_MARGIN_RATIO, about 27pt on a phone).
+//
+// At a computer it grows with the court, keeping a phone's proportions: the phone's own size was too
+// small to read there (Jay, 2026-12-30: "Make them bigger"). Never smaller than on a phone.
+const SCORE_LABEL = { fontSize: 16, halfWidth: 14, halfHeight: 12, gap: 4 }
+const SCORE_COURT_HEIGHT = 360
+export function scoreLabelSize(board: Pick<BoardLayout, 'height'>, atComputer: boolean): typeof SCORE_LABEL {
+  const scale = atComputer ? Math.max(1, board.height / SCORE_COURT_HEIGHT) : 1
+  return { fontSize: SCORE_LABEL.fontSize * scale, halfWidth: SCORE_LABEL.halfWidth * scale, halfHeight: SCORE_LABEL.halfHeight * scale, gap: SCORE_LABEL.gap * scale }
+}
+
 // Whether two brick fields are laid out alike, broken bricks aside: what the board draws from them
 // (which are broken comes as a shared value), so the board doesn't render, and Skia doesn't record its
 // scene again, for a brick breaking.

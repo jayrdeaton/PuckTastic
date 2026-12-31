@@ -1,6 +1,6 @@
 import { BRICK_DEPTH_RATIO, PADDLE_HEIGHT_RATIOS, SHARED_BRICK_FIELD_Y_MARGIN_RATIO, SHARED_BRICK_ROWS, SHARED_BRICKS_PER_ROW, SOLO_BRICK_FAR_GAP_ROWS, SOLO_BRICK_ROWS, SOLO_BRICKS_PER_ROW, TABLE_WIDTH_TO_HEIGHT_RATIO } from '@/shared/paddleGame/constants/game'
 import { Brick, PaddleSizeLevel } from '@/shared/paddleGame/types'
-import { buildSharedBrickField, buildSoloBrickField, centerBall, centerPaddle, clampPaddleY, computeBoardLayout, servingBall } from '@/shared/paddleGame/utils/board'
+import { buildSharedBrickField, buildSoloBrickField, centerBall, centerPaddle, clampPaddleY, computeBoardLayout, scoreLabelSize, servingBall } from '@/shared/paddleGame/utils/board'
 
 const insets = { top: 0, bottom: 0, left: 0, right: 0 }
 const sizes: PaddleSizeLevel[] = ['small', 'medium', 'large']
@@ -188,5 +188,18 @@ describe('servingBall', () => {
     expect(one.x - phone.paddleX[1]).toBeGreaterThan(clear)
     expect(one.x - phone.paddleX[1]).toBeLessThan(clear + phone.ballRadius)
     expect(phone.paddleX[2] - two.x).toBeCloseTo(one.x - phone.paddleX[1], 5)
+  })
+})
+
+describe('scoreLabelSize', () => {
+  it.each([360, 668, 1000, 1400])('grows with the court at a computer, and still clears the shared bricks (court %i across)', (height) => {
+    const { fontSize, halfHeight, gap } = scoreLabelSize({ height }, true)
+    expect(fontSize / height).toBeCloseTo(16 / 360)
+    expect(gap + halfHeight * 2).toBeLessThan(height * SHARED_BRICK_FIELD_Y_MARGIN_RATIO)
+  })
+
+  it("keeps a phone's small digits everywhere else, and in a small window", () => {
+    expect(scoreLabelSize({ height: 900 }, false).fontSize).toBe(16)
+    expect(scoreLabelSize({ height: 250 }, true).fontSize).toBe(16)
   })
 })

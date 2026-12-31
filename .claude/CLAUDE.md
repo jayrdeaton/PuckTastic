@@ -201,7 +201,7 @@ Notes: `notes/disc-hockey.md`, and `docs/three-on-three.md`.
 
 Notes: `notes/paddles-and-breaker.md`. Both are `createPaddleGame` in `src/shared/paddleGame/`; Breaker is Paddles with `hasBricks`.
 
-- **Scores** sit small and faded against the wall beside the center line, never in line with a paddle or out in play (Jay: "too in your face"). Breaker's Solo shows none.
+- **Scores** sit small and faded against the wall beside the center line, never in line with a paddle or out in play (Jay: "too in your face"). At a computer they grow with the court (`scoreLabelSize`), always short of Breaker's bricks. Breaker's Solo shows none.
 - **Only a paddle's face plays the ball.** Past the face it's a miss: a paddle's end pushing it against a wall froze the match for good.
 - **The serve waits for every human's finger** (`serveHeld`), except at a computer or with Tilt Control.
 - **Breaker serves from a paddle:** player 1 first, then whoever lost the ball. Paddles serves from the middle.

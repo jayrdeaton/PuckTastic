@@ -27,7 +27,7 @@ import { useAIOpponent } from '@/shared/paddleGame/hooks/useAIOpponent'
 import { useGameState } from '@/shared/paddleGame/hooks/useGameState'
 import type { PaddleGameRecorders } from '@/shared/paddleGame/stats'
 import { Player, Settings } from '@/shared/paddleGame/types'
-import { computeBoardLayout } from '@/shared/paddleGame/utils/board'
+import { computeBoardLayout, scoreLabelSize } from '@/shared/paddleGame/utils/board'
 import { tiltControlActiveFor } from '@/shared/paddleGame/utils/gameMode'
 import { seatResultSpots } from '@/shared/paddleGame/utils/seatResultSpots'
 import { useGoodMoment } from '@/shared/reviewPrompt'
@@ -63,21 +63,10 @@ function localToScreen(localX: number, localY: number, containerWidth: number, c
 
 const SEATS: readonly Player[] = [1, 2]
 
-// The floating score labels' box (a headlineMedium digit or two, centered), halved, for placing
-// them by their centers.
-// A score's box on screen (it's drawn upright, so these are screen width and height whatever the court's
-// turn), sized for its small digits (titleMedium in the mono font) and no bigger, so the box tucks in
-// between the side wall and Breaker's shared bricks (SHARED_BRICK_FIELD_Y_MARGIN_RATIO, 8% of the
-// court's width from each wall, about 27pt on a phone).
-const SCORE_HALF_WIDTH = 14
-const SCORE_HALF_HEIGHT = 12
-// Each score sits against the side wall, right beside the center line on its own player's side: this
-// far from the wall, and this far from the line.
-const SCORE_WALL_GAP = 4
-const SCORE_NET_GAP = 4
-// Faded in its player's color, so it reads as part of the court, as Box Hockey's score wedges do,
-// rather than a label on top of it.
+// The scores are faded in their player's color, so they read as part of the court, as Box Hockey's score
+// wedges do, rather than labels on top of it.
 const SCORE_OPACITY = 0.55
+
 // Vs CPU and Solo have one human, seat 1.
 const SOLO_SEATS: readonly Player[] = [1]
 
@@ -375,16 +364,19 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   // local x, so on a turned court (a tall window) a score's offset from the line is its screen height
   // and its offset from the wall its screen width; side by side, the other way round.
   const turned = rotation !== 0
-  const scoreHalfAlong = turned ? SCORE_HALF_HEIGHT : SCORE_HALF_WIDTH
-  const scoreHalfAcross = turned ? SCORE_HALF_WIDTH : SCORE_HALF_HEIGHT
+  const score = scoreLabelSize(board, atComputer)
+  const scoreHalfAlong = turned ? score.halfHeight : score.halfWidth
+  const scoreHalfAcross = turned ? score.halfWidth : score.halfHeight
   const netX = board.x + board.width / 2
   // The court's center on screen: the chips' center line, and where 2 Player's halves (its Game Over
   // cards and unlock toasts) meet, the court's own center line rather than the window's middle (which
   // the top inset puts above it on a phone).
   const courtCenter = localToScreen(netX, board.y + board.height / 2, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation)
-  const scoreY = board.y + SCORE_WALL_GAP + scoreHalfAcross
-  const p1ScorePos = keepOnScreen(localToScreen(netX - SCORE_NET_GAP - scoreHalfAlong, scoreY, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation), SCORE_HALF_WIDTH, SCORE_HALF_HEIGHT, { width, height }, insets)
-  const p2ScorePos = keepOnScreen(localToScreen(netX + SCORE_NET_GAP + scoreHalfAlong, scoreY, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation), SCORE_HALF_WIDTH, SCORE_HALF_HEIGHT, { width, height }, insets)
+  const scoreY = board.y + score.gap + scoreHalfAcross
+  const p1ScorePos = keepOnScreen(localToScreen(netX - score.gap - scoreHalfAlong, scoreY, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation), score.halfWidth, score.halfHeight, { width, height }, insets)
+  const p2ScorePos = keepOnScreen(localToScreen(netX + score.gap + scoreHalfAlong, scoreY, containerWidth, containerHeight, screenCenterX, screenCenterY, rotation), score.halfWidth, score.halfHeight, { width, height }, insets)
+  const scoreSlot = { height: score.halfHeight * 2, width: score.halfWidth * 2 }
+  const scoreText = { fontSize: score.fontSize, lineHeight: score.halfHeight * 2, opacity: SCORE_OPACITY }
   // Player 2 sits at the OPPOSITE end of a face-to-face court (2 Player in a tall window, see the
   // rotation comment above), so their own label turns 180 to read upright from their seat. Anywhere
   // else (vs CPU, solo, side by side, at a computer) both labels are read from the same side.
@@ -466,13 +458,13 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
           move (its lives and bricks are on the Paused and Quit cards). */}
       {!isSolo && (
         <>
-          <View pointerEvents='none' style={[styles.floatingChip, styles.scoreSlot, { left: p1ScorePos.x - SCORE_HALF_WIDTH, top: p1ScorePos.y - SCORE_HALF_HEIGHT }]}>
-            <Text variant='titleMedium' style={{ color: playerColor[1], fontFamily: MONO_FONT, opacity: SCORE_OPACITY }}>
+          <View pointerEvents='none' style={[styles.floatingChip, styles.scoreSlot, scoreSlot, { left: p1ScorePos.x - score.halfWidth, top: p1ScorePos.y - score.halfHeight }]}>
+            <Text variant='titleMedium' style={[scoreText, { color: playerColor[1], fontFamily: MONO_FONT }]}>
               {scores[0]}
             </Text>
           </View>
-          <View pointerEvents='none' style={[styles.floatingChip, styles.scoreSlot, { left: p2ScorePos.x - SCORE_HALF_WIDTH, top: p2ScorePos.y - SCORE_HALF_HEIGHT }, p2ScoreStyle]}>
-            <Text variant='titleMedium' style={{ color: playerColor[2], fontFamily: MONO_FONT, opacity: SCORE_OPACITY }}>
+          <View pointerEvents='none' style={[styles.floatingChip, styles.scoreSlot, scoreSlot, { left: p2ScorePos.x - score.halfWidth, top: p2ScorePos.y - score.halfHeight }, p2ScoreStyle]}>
+            <Text variant='titleMedium' style={[scoreText, { color: playerColor[2], fontFamily: MONO_FONT }]}>
               {scores[1]}
             </Text>
           </View>
@@ -559,7 +551,7 @@ const styles = StyleSheet.create({
   resultBackdrop: { paddingHorizontal: 24 },
   resultCard: { width: '100%' },
   root: { flex: 1 },
-  scoreSlot: { alignItems: 'center', height: SCORE_HALF_HEIGHT * 2, justifyContent: 'center', width: SCORE_HALF_WIDTH * 2 },
+  scoreSlot: { alignItems: 'center', justifyContent: 'center' },
   // Player 2's score in a face-to-face court, read from across the table.
   turnedAround: { transform: [{ rotate: '180deg' }] },
   // Marginless - sits between the "Wins!" title and the score line, both of which already carry
