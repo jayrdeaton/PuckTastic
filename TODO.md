@@ -2,6 +2,14 @@
 
 Open fixes from the 2026-10-15 review of the 2026-10-08 fleet audit. Line numbers are as of that date. The F042, F094 and F010 fixes and `@tastic/profile` 0.12.0 landed on 2026-10-15, and F037 (device-wide unlocks on the winner's card only) with `@tastic/achievements` 0.6.0.
 
+## Bring the hockey code home (Jay, 2026-12-30: yes)
+
+From the 2026-12-30 audit of the `@rific` and `@tastic` packages. Jay: the sharing "is a holdover from when AirHockey and BoxHockey were separate apps". This is the only project that uses it now.
+
+- **From `@tastic/sprites/hockey`:** `ZoneLine`, `FaceoffCircle`, `GoalDoorFlash` and `ScoreWedges`, with their tests, beside their one user, `src/shared/rink/RinkMarkings.tsx`.
+- **From `@tastic/physics`:** `computeGoalWedges` and `GoalWedge`. Its users are `RinkMarkings.tsx`, `src/shared/GoalCelebration.tsx`, `src/__tests__/goalWedges.test.ts` and `store/creative/build.mjs`.
+- **Copy them in before updating the two packages here.** Their next releases don't have this code any more (each one's TODO.md), so take it from the versions installed in `node_modules`, or from their git history.
+
 ## Before launch
 
 Nothing open: back after the match (F094) was checked live on web 2026-10-16 (see CLAUDE.md).
