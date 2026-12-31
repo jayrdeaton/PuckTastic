@@ -5,6 +5,8 @@ on:
   push:
     tags:
       - 'v*'
+  # By hand, from main: redo the site at the version it's already at.
+  workflow_dispatch:
 
 jobs:
   deploy:

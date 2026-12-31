@@ -147,8 +147,11 @@ Notes: `notes/screen-and-device.md`.
 | Air Hockey | Face to face in a tall window, side by side in a wide one, the rink turned +90 (player 1 on the left) | Side by side, upright |
 | Paddles, Breaker | The same, the court turned -90 in a tall window | Side by side, upright |
 
-- **"At a computer" is the shell's `useAtComputer()`** (the web without a touch-first screen), never the window's width. The board's desktop shape is a separate check: a browser window at least `DESKTOP_WEB_MIN_WIDTH` (768) wide.
-- **Nothing floating over a turned board turns with it.** Only player 2's own things turn, by 180, face to face. Keep them inside the safe area with `keepOnScreen`, and a desktop court clear of the corner chips with `fitClearOfCornerChips`.
+- **"At a computer" is the shell's `useAtComputer()`** (the web without a touch-first screen), never the window's width. The board's shape is a separate check, next.
+- **A wide window keeps the table's own proportions,** centered, with walls drawn and the corner chips beside it, on every platform: `hasTableShape(window width, window height)` in `src/shared/tableShape.ts`, the one rule for every game's layout and walls. A phone and a portrait tablet fill the window. Pass it the window, never a turned board's own size.
+- **With Rink on, those walls are the whole outline:** sides, rounded corners and the back wall behind each goal (`GoalLines`). Without the back wall the goal is an open gap (Jay). On a phone the pocket ends at the screen's edge, so nothing is drawn.
+- **Every game rescales its pieces when the board changes** (`useRinkResize`, or the paddle games' own `RESCALE`): a Mac's window is resized mid-match.
+- **Nothing floating over a turned board turns with it.** Only player 2's own things turn, by 180, face to face. Keep them inside the safe area with `keepOnScreen`, and a table-shaped board clear of the corner chips with `fitClearOfCornerChips`.
 - **The status bar is set only through screen options.** Nothing may mount a `StatusBar` (tested), and it only hides in a Release build, not a dev client.
 
 ## The three hockeys
@@ -176,6 +179,7 @@ Notes: `notes/box-hockey.md`.
 
 Notes: `notes/air-hockey.md`.
 
+- **The keys go by the screen, not the rink:** Up is up for both seats, however the board is turned (`screenToLocalVector`), and a held key's speed is a share of the table's short side, eased in so a tap is a nudge (`src/shared/keySteering.ts`, which Paddles and Breaker use too). Never steer keys at `MAX_PADDLE_SPEED`.
 - **A mallet has a grip:** held (follows the finger, the keys or the CPU; the puck can't move it), reaching (called back to a finger put down elsewhere) or free (slides on, bounces, gets knocked). It stays where it is after a goal.
 - **A mallet can go behind its goal line with Rink, never past the center line,** and the goal mouth is shut to it from both sides (`confinePaddle`). The CPU's stays in front, or it wedges itself.
 - **Touch layers send the finger's spot at touch-down** (`onBegin`): on Android `onStart` waits for the finger to move.
@@ -198,6 +202,7 @@ Notes: `notes/disc-hockey.md`, and `docs/three-on-three.md`.
 Notes: `notes/paddles-and-breaker.md`. Both are `createPaddleGame` in `src/shared/paddleGame/`; Breaker is Paddles with `hasBricks`.
 
 - **Scores** sit small and faded against the wall beside the center line, never in line with a paddle or out in play (Jay: "too in your face"). Breaker's Solo shows none.
+- **Only a paddle's face plays the ball.** Past the face it's a miss: a paddle's end pushing it against a wall froze the match for good.
 - **The serve waits for every human's finger** (`serveHeld`), except at a computer or with Tilt Control.
 - **Breaker serves from a paddle:** player 1 first, then whoever lost the ball. Paddles serves from the middle.
 - **Bricks** are wide and thin, sized off the court's width across, and a resize lays the field out again, keeping what's broken.
@@ -231,7 +236,7 @@ Notes: `notes/titles-and-fonts.md`.
 
 Notes: `notes/web.md`.
 
-- **Hosting:** Vercel project `pucktastic` on the Infinite Token team. Git deploys are off; pushing a `v*` tag deploys through `.github/workflows/deploy.yml`. The hub (Games-Web) proxies `/pucktastic/*` to it.
+- **Hosting:** Vercel project `pucktastic` on the Infinite Token team. Git deploys are off; pushing a `v*` tag deploys through `.github/workflows/deploy.yml`. To redo the site at the version it's at, run that workflow by hand on `main` (`gh workflow run deploy.yml`), when Jay asks. The hub (Games-Web) proxies `/pucktastic/*` to it.
 - `WEB_BASE_URL` sets the base path in `app.config.ts`, for the web only: in `app.json` it would reach native bundles and updates.
 - `/_expo/static` and `/assets` are cached for a year. **`canvaskit.wasm` must keep revalidating:** its name has no hash, and a stale copy breaks every board.
 - **Every route exports `generateMetadata()`**, made with `homeMetadata`, `gameMetadata` or `screenMetadata` from `@tastic/shell`, and draws `PageTitle` or `GamePageTitle`. The copy is `seo` in `src/pack.ts`. Only the route's own file counts, never `_layout`. Titles read name first; Stats, Profiles and Edit Profile are `noindex`.
@@ -290,6 +295,6 @@ Every section title this file had before 2026-12-29, by the file in `.claude/not
 - **`paddles-and-breaker.md`:** Paddle labels and chips on screen; Paddles' speed ramp and scores; Breaker's bricks, serve and far wall; Tilt steering held upright; Breaker's paddle: tilt, the serve and tilt's rate
 - **`project-and-tooling.md`:** Commands; Commits; Tooling; Testing; CI; Expo SDK 58; Web dev server memory; Metro cache key
 - **`release-reviews.md`:** Before 2.1.1; Release review since 2.2.0
-- **`screen-and-device.md`:** The OS turns tablets; OS portrait lock; Status bar: per-screen options; At a computer, side by side
+- **`screen-and-device.md`:** The OS turns tablets; OS portrait lock; Status bar: per-screen options; At a computer, side by side; A table's own shape in a wide window
 - **`titles-and-fonts.md`:** Every title in the wordmark's monospace; One pass for every font, and a new profile picked for its seat
 - **`web.md`:** Web on games.infinitetoken.com; Search and link previews

@@ -1,4 +1,4 @@
-import { Group, Line, Path, Skia, vec } from '@shopify/react-native-skia'
+import { Group, Line, Path, RoundedRect, Skia, vec } from '@shopify/react-native-skia'
 import { computeGoalWedges } from '@tastic/physics'
 import { FaceoffCircle, GoalDoorFlash, ScoreWedges, ZoneLine } from '@tastic/sprites/hockey'
 import { GoalPost, ObstacleRect } from '@tastic/sprites/shapes'
@@ -7,10 +7,6 @@ import { useMemo } from 'react'
 import { GOAL_LINE_STROKE_WIDTH } from './constants'
 import { faceoffZoneCenters, faceoffZoneRadius } from './geometry'
 import type { GoalSide, RinkLayout, RinkPlayer } from './types'
-
-// Flip to true locally to see the rink's true collision curve (corners + behind-goal pocket) while
-// tuning cornerRadius/behindGoalDepth in computeRinkLayout. Off: normal play draws nothing back there.
-const SHOW_RINK_DEBUG_PERIMETER = false
 
 // The parts every hockey's markings share (Box Hockey's own board draws these too since 2026-12-05,
 // between its own face-off circles and walls; Jay: the hockeys' repeated code shared). Each takes
@@ -76,7 +72,7 @@ export interface GoalLinesProps {
   cornerRadius: number
   behindGoalDepth: number
   wallThickness: number
-  // Walls around all four sides (Rink off only), for desktop web, where there's no device edge.
+  // Walls all the way around, in a wide window, where there's no device edge (hasTableShape).
   showWalls: boolean
   obstacles: readonly { x: number; y: number; width: number; height: number }[]
   goalPosts: readonly { x: number; y: number; radius: number; player: 1 | 2 }[]
@@ -90,30 +86,9 @@ export interface GoalLinesProps {
 }
 
 // The goal lines (each player's color in front of a pocket, the wall's color where there's none: the
-// line is the solid boundary then), the one-way door's flash, desktop walls, obstacles and the goal
+// line is the solid boundary then), the one-way door's flash, a wide window's walls, obstacles and the goal
 // posts, over the field's other markings.
 export function GoalLines({ x, y, width, height, goalLeft, goalRight, cornerRadius, behindGoalDepth, wallThickness, showWalls, obstacles, goalPosts, goalDoorHitCount, lastGoalDoorSide, p1Color, p2Color, wallColor }: GoalLinesProps) {
-  // The pocket's true perimeter behind each goal, null with Rink off. Never drawn in normal play (the
-  // pocket reads best with nothing drawn there), only for SHOW_RINK_DEBUG_PERIMETER, and the "Rink is
-  // on" signal the desktop walls key off.
-  const rinkPerimeterPath = useMemo(() => {
-    if (cornerRadius <= 0) return null
-    const cr = cornerRadius
-    const outerTop = y - behindGoalDepth
-    const outerBottom = y + height + behindGoalDepth
-    const left = x
-    const right = x + width
-    return Skia.PathBuilder.Make()
-      .moveTo(left, outerTop + cr)
-      .addArc({ x: left, y: outerTop, width: cr * 2, height: cr * 2 }, 180, 90)
-      .lineTo(right - cr, outerTop)
-      .addArc({ x: right - cr * 2, y: outerTop, width: cr * 2, height: cr * 2 }, 270, 90)
-      .moveTo(right, outerBottom - cr)
-      .addArc({ x: right - cr * 2, y: outerBottom - cr * 2, width: cr * 2, height: cr * 2 }, 0, 90)
-      .lineTo(left + cr, outerBottom)
-      .addArc({ x: left, y: outerBottom - cr * 2, width: cr * 2, height: cr * 2 }, 90, 90)
-      .detach()
-  }, [cornerRadius, behindGoalDepth, x, y, width, height])
   const pocketless = behindGoalDepth === 0
 
   return (
@@ -127,10 +102,12 @@ export function GoalLines({ x, y, width, height, goalLeft, goalRight, cornerRadi
           open from behind. Rink only: with no pocket there's no door. */}
       {!pocketless && <GoalDoorFlash leftX={goalLeft} rightX={goalRight} topY={y} bottomY={y + height} topColor={p2Color} bottomColor={p1Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} hitCount={goalDoorHitCount} hitSide={lastGoalDoorSide} />}
 
-      {SHOW_RINK_DEBUG_PERIMETER && rinkPerimeterPath && <Path path={rinkPerimeterPath} style='stroke' strokeWidth={wallThickness} strokeCap='round' color={wallColor} />}
-      {/* Desktop walls, Rink off only: with a pocket, a wall beside the goal would mark the line as
-          uncrossable. */}
-      {showWalls && !rinkPerimeterPath && (
+      {/* Walls around a table that doesn't fill the window (see hasTableShape). With Rink, the whole
+          outline the puck bounces off: the sides, the rounded corners and the back wall behind each
+          goal. Without that back wall the goal is an open gap (Jay, 2026-12-30). On a phone the
+          pocket ends at the screen's own edge, so nothing is drawn there. */}
+      {showWalls && !pocketless && <RoundedRect x={x - wallThickness / 2} y={y - behindGoalDepth - wallThickness / 2} width={width + wallThickness} height={height + behindGoalDepth * 2 + wallThickness} r={cornerRadius + wallThickness / 2} style='stroke' strokeWidth={wallThickness} color={wallColor} />}
+      {showWalls && pocketless && (
         <>
           <ObstacleRect x={x - wallThickness} y={y - wallThickness} width={wallThickness} height={height + wallThickness * 2} color={wallColor} />
           <ObstacleRect x={x + width} y={y - wallThickness} width={wallThickness} height={height + wallThickness * 2} color={wallColor} />
@@ -160,7 +137,7 @@ export interface RinkMarkingsProps {
   // flashes there. Never resets between rounds.
   goalDoorHitCount: number
   lastGoalDoorSide: GoalSide | null
-  // Walls around all four sides (Rink off only), for desktop web, where there's no device edge.
+  // Walls all the way around, in a wide window, where there's no device edge (hasTableShape).
   showWalls: boolean
   p1Color: string
   p2Color: string
@@ -173,8 +150,8 @@ export interface RinkMarkingsProps {
 // The rink's markings, drawn under the pieces (moved out of Air Hockey's board, 2026-12-03, for Disc
 // Hockey too): each goal's crease, which doubles as its scorer's score meter (wedges filled per
 // goal), the faceoff circles, the center line, the zone lines, the goal lines (each player's color in
-// front of a pocket, the wall's color where the line is the wall), the one-way door's flash, desktop
-// walls and the goal posts. Skia nodes, for inside a board's canvas.
+// front of a pocket, the wall's color where the line is the wall), the one-way door's flash, a wide
+// window's walls and the goal posts. Skia nodes, for inside a board's canvas.
 export function RinkMarkings({ board, scores, scoreToWin, goalDoorHitCount, lastGoalDoorSide, showWalls, p1Color, p2Color, wallColor, lineColor, centerLineColor }: RinkMarkingsProps) {
   const { x, y, width, height } = board
   const faceoffRadius = faceoffZoneRadius(board)

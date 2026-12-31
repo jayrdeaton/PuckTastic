@@ -1,6 +1,6 @@
-// On desktop web every play screen keeps its back and settings chips up in the page's top corners
-// (8px in and 40px across, the play screens' backSlot/settingsSlot), so a board drawn into those
-// corners sits under them. A desktop board layout keeps this much of the window clear of anything it
+// The back and settings chips sit in the window's top corners (the shell's MatchChips, 8px in and
+// 48px across), and at a computer they stay up through play, so a board drawn into those corners sits
+// under them. A board in its table's shape (see tableShape.ts) keeps this much of the window clear of anything it
 // draws, down both sides or across the top and bottom.
 export const DESKTOP_CHIP_BAND = 56
 

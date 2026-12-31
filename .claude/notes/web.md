@@ -2,6 +2,16 @@
 
 Detail and history behind `.claude/CLAUDE.md`, moved here word for word on 2026-12-29. When two entries disagree, the later date wins.
 
+
+## Keys that steer by the screen, and a puck that froze the match (2026-12-30)
+
+Jay, playing Air Hockey on the live site: "it feels completely broken. The keys dont even map correctly and its next to impossible to control".
+
+- **Direction:** at a computer the rink is turned a quarter, and the keys steered by the rink's own axes, so Up moved the mallet right and Left moved it up. In a tall window Paddles' and Breaker's left and right keys did nothing. Both now go through `screenToLocalVector`.
+- **Speed:** a held key moved at `MAX_PADDLE_SPEED` (1,560 px a second) from the first frame, whatever the table's size: an 80 ms tap threw the mallet 155 px in a 784 px window. Now `KEY_CROSS_MS` (600) to cross the table's short side, `KEY_START_MS` (150) to reach full speed, `KEY_STOP_MS` (50) to stop. First guesses, for Jay to judge by feel.
+- **The frozen match** (Paddles and Breaker, mouse and touch too): a paddle sliding end first onto the puck near a side wall shoved it into the wall, and the wall shoved it back, every frame. Only the face plays the puck now, and one touch counts as one hit (a puck already leaving used to gain speed again on each frame it overlapped). Tests: `keySteering.test.tsx`, `physics.test.ts`.
+- **Checked** in headless Chrome with real key presses: every direction in Air Hockey (784 by 772), Paddles (1280 by 800) and Breaker (800 by 1100), and matches against the CPU by a simple key-pressing player. **Not checked:** how it feels to a person, two people at once in a browser, Safari.
+
 ## Web on games.infinitetoken.com (2026-10-18)
 
 The web build is meant for https://games.infinitetoken.com/pucktastic/ (`/boxhockey/` until 2026-11-11, when the pack took its own name, as DuelTastic took `/dueltastic`), beside the other Tastic games on one origin (shared browser storage, so `@tastic/profile` 0.16's web player roster is shared too). Games-Web, the hub, proxies `/<slug>/*` to each game's own production deployment. Same setup as Snake, Hangman, LightCycles and Solitaire (see Snake's CLAUDE.md, "Web on games.infinitetoken.com").

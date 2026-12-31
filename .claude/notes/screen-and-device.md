@@ -2,6 +2,18 @@
 
 Detail and history behind `.claude/CLAUDE.md`, moved here word for word on 2026-12-29. When two entries disagree, the later date wins.
 
+## A table's own shape in a wide window (2026-12-30)
+
+Jay, running the iOS app on an Apple silicon Mac, of Box Hockey filling a 4:3 window: "This looks terrible on mac...", and that capping and centering the board would be "a better fit to preserve aspect ratio".
+
+- **Cause:** each board kept its table's shape only where `Platform.OS === 'web'` and the window was 768 wide or more. The app always filled the window, on the reasoning that a device's edge reads as the wall. That holds on a phone, not in a Mac's window or a landscape iPad, where Box Hockey's rink came out wider than long.
+- **Rule:** `hasTableShape` (`src/shared/tableShape.ts`) replaces the copies of that check. The browser rule is unchanged. On any platform a window at least 600 wide and wider than 0.8 of its height also counts. An iPad 13 in portrait is 0.75 (0.78 inside its safe area), so portrait tablets and phones fill as they did. An unfolded, nearly square foldable counts as wide.
+- **Proportions** are the ones the browser already had: Box Hockey 3.3:8, Disc Hockey 1:1.8, Air Hockey 2:1, Paddles and Breaker 16:9. Box Hockey is therefore much narrower on a landscape iPad than on the same iPad in portrait.
+- **The hockeys' tables now use `fitClearOfCornerChips` too** (only the paddle court did). It changes the browser only where the table would have reached the chips, such as Air Hockey in a 1600 by 800 window.
+- **The whole outline with Rink on:** walls were drawn only with Rink off, so in a wide window nothing marked what the puck bounces off. The sides came first, with the ends left open. Jay, on the live site the same day: "Its not showing the back wall behind the goal?" Now it's one line all the way around the pocket (`RoundedRect` in `GoalLines`), which replaced the `SHOW_RINK_DEBUG_PERIMETER` drawing of the same curve.
+- **Box Hockey never rescaled on a resize** (every other game did): the puck stayed at its old pixels, outside the table. It uses `useRinkResize` now. A resize also drops an aim, as a pause does: the new board cancels the CPU's windup timers, which left it in 'aiming' for good.
+- **Checked** in the browser at 1330 by 1000, 2200 by 900, 700 by 800 (wide only by the new rule) and 402 by 780. **Not checked:** a Mac, an iPad, Android. Tests: `tableShape.test.ts`.
+
 ## The OS turns tablets (2026-11-06)
 
 Step 4 of the rotation plan (`dueltastic-pucktastic-rotation-plan.md` in the side-session notes), on `@tastic/core` 0.15 and `@tastic/shell` 0.5. Nothing reads the accelerometer for the hold and nothing is drawn turned for it: the OS turns the interface, and every seat mode comes from the window's shape (`useOrientationState`, wider than tall is side by side), on every platform.

@@ -1,7 +1,7 @@
 import { PaddleSizeLevel, PuckSizeLevel } from '@/games/airhockey/types'
 
 // The rink's own constants are shared with Disc Hockey (src/shared/rink/constants.ts, 2026-12-03).
-export { DESKTOP_WEB_MIN_WIDTH, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, STOP_THRESHOLD, WALL_RESTITUTION, WALL_THICKNESS } from '@/shared/rink/constants'
+export { FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, STOP_THRESHOLD, WALL_RESTITUTION, WALL_THICKNESS } from '@/shared/rink/constants'
 
 // The puck's own top speed, unchanged from BoxHockey.
 export const MAX_SPEED = 22
@@ -64,8 +64,8 @@ export const GOAL_DOOR_FLASH_GLOW_PEAK_OPACITY = 0.55
 
 // width:height of a real air-hockey table (~8ft x 4ft, a roughly 2:1 long:short ratio) - replaces
 // BoxHockey's BOARD_ASPECT_RATIO (a much narrower 3.3:8 box-hockey table). Only used the same way:
-// to fix the board's shape on desktop web (see computeBoardLayout's isDesktopLayout branch) -
-// native/mobile web still just fill the device's own screen exactly. Expressed as long:short
+// to fix the board's shape in a wide window (see src/shared/tableShape.ts) - a phone and a portrait
+// tablet still just fill the device's own screen exactly. Expressed as long:short
 // (not width:height) since which physical axis is "long" depends on the live GoalAxis, unlike
 // BoxHockey's fixed-portrait assumption.
 export const TABLE_LONG_TO_SHORT_RATIO = 2.0

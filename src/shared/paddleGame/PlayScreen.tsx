@@ -8,7 +8,7 @@ import { ProfileChip } from '@tastic/profile'
 import { humanSeatsFor, liveplayActions, safeBack, SEAT_TOAST_STACKS, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles, useUnlockToasts } from '@tastic/shell'
 import { needsSharedNeutralZone } from '@tastic/split-screen'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Icon, Text } from 'react-native-paper'
 import { useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -22,7 +22,7 @@ import Board from '@/shared/paddleGame/components/BoardHost'
 import KeyboardInputLayer from '@/shared/paddleGame/components/KeyboardInputLayer'
 import TiltInputLayer from '@/shared/paddleGame/components/TiltInputLayer'
 import TouchInputLayer from '@/shared/paddleGame/components/TouchInputLayer'
-import { DESKTOP_WEB_MIN_WIDTH, SOLO_LIVES } from '@/shared/paddleGame/constants/game'
+import { SOLO_LIVES } from '@/shared/paddleGame/constants/game'
 import { useAIOpponent } from '@/shared/paddleGame/hooks/useAIOpponent'
 import { useGameState } from '@/shared/paddleGame/hooks/useGameState'
 import type { PaddleGameRecorders } from '@/shared/paddleGame/stats'
@@ -33,6 +33,7 @@ import { seatResultSpots } from '@/shared/paddleGame/utils/seatResultSpots'
 import { useGoodMoment } from '@/shared/reviewPrompt'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
+import { hasTableShape } from '@/shared/tableShape'
 import { useGameSound } from '@/shared/useGameSound'
 
 // Converts a point expressed in the board's own LOCAL coordinate space (the same frame board.x/y/
@@ -139,11 +140,10 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   const containerWidth = rotation === 0 ? width : height
   const containerHeight = rotation === 0 ? height : width
 
-  // The court's desktop shape (a fixed ratio with drawn walls, a browser window at least
-  // DESKTOP_WEB_MIN_WIDTH wide): the window's width, not whether this is a computer, and not the
-  // turned court's length.
-  const desktopBoard = Platform.OS === 'web' && width >= DESKTOP_WEB_MIN_WIDTH
-  const board = useMemo(() => computeBoardLayout(containerWidth, containerHeight, rotatedInsets, paddleSize, desktopBoard), [containerWidth, containerHeight, rotatedInsets, paddleSize, desktopBoard])
+  // The court's own shape with drawn walls, in a wide window: read from the window, not the turned
+  // court's length, and not whether this is a computer.
+  const tableShape = hasTableShape(width, height)
+  const board = useMemo(() => computeBoardLayout(containerWidth, containerHeight, rotatedInsets, paddleSize, tableShape), [containerWidth, containerHeight, rotatedInsets, paddleSize, tableShape])
 
   // Settings/quit-confirm dialogs pause gameplay while open.
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -435,7 +435,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
           courtRotationStyle
         ]}
       >
-        <Board board={board} drawn={drawn} waiting={waiting} showWalls={desktopBoard} bricks={bricks} brokenBricks={brokenBricks} soloMode={isSolo} turned={rotation !== 0} />
+        <Board board={board} drawn={drawn} waiting={waiting} showWalls={tableShape} bricks={bricks} brokenBricks={brokenBricks} soloMode={isSolo} turned={rotation !== 0} />
       </View>
 
       {/* Touch input - deliberately a SIBLING of the board's own rotated container, not nested
@@ -447,10 +447,10 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
           live play (paused, or the match has ended) same as AirHockey's own gestureEnabled gate. */}
       <TouchInputLayer humanPlayers={humanPlayers} enabled={!paused && phase !== 'gameOver'} containerHeight={containerHeight} rotation={rotation} onPaddleTargetY={setPaddleTarget} onTouchingChange={handleTouchingChange} />
 
-      {/* Web-only, additive keyboard input - see that component's own doc for why it needs no
-      rotation-awareness the way TouchInputLayer does. It reads the paddles' live Ys every frame
-      (livePaddleY), since a tick that only moves them doesn't render. */}
-      <KeyboardInputLayer enabled={!paused && phase !== 'gameOver'} humanPlayers={humanPlayers} controlScheme={roundSettings.controlScheme} paddleY={livePaddleY} onPaddleTargetY={setPaddleTarget} />
+      {/* The keys, on the web, on top of the pointer: by the screen's directions, so they need the
+      court's turn. They nudge from the paddles' live Ys (livePaddleY), since a tick that only moves
+      them doesn't render. */}
+      <KeyboardInputLayer enabled={!paused && phase !== 'gameOver'} humanPlayers={humanPlayers} controlScheme={roundSettings.controlScheme} rotation={rotation} courtHeight={board.height} paddleY={livePaddleY} onPaddleTargetY={setPaddleTarget} />
 
       {/* Additive on top of TouchInputLayer's own always-on drag input, same precedent as
       KeyboardInputLayer above - see that component's own doc for why this never disables touch.

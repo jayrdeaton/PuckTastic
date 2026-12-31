@@ -239,9 +239,8 @@ export interface BoardProps {
   // plays at all - this flips true the instant that tap lands (see game.tsx's coinFlipStarted) and
   // stays true for the rest of that draw.
   coinFlipStarted: boolean
-  // Perimeter walls (all four sides) - see game.tsx's isDesktopWeb. On a phone (native or mobile
-  // web) they'd sit redundantly right against the device's own physical edge, which already reads
-  // as the boundary; only desktop web, with no such edge, gets them.
+  // Perimeter walls (the sides, and the ends with Rink off) - only for a board in its table's shape in a wide window
+  // (hasTableShape). One that fills the window has the device's own edge as its boundary.
   showWalls: boolean
   // How far the aim chevron trajectory preview may reach, in board-local pixels - resolved from
   // the round's ShotPreviewLength setting in game.tsx (see SHOT_PREVIEW_LENGTH_RATIOS), not here,

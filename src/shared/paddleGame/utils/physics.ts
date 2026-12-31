@@ -82,28 +82,33 @@ export function stepPhysics(ball: BallState, board: BoardLayout, dt = 1, farEdge
 // a Pong paddle is a bar, not a disc, so this is the one genuinely new collision shape Pong needs.
 // No new primitive was needed in Game-Physics for it.
 //
+// Only the paddle's face plays the ball, as in the classic: a ball whose center is past the face is a
+// miss, and goes on to the score line. A paddle's end used to push the ball too, and near a wall the
+// two shoved it back and forth for good, with the ball riding in the paddle (2026-12-30, on the web).
+//
 // This is also where the per-hit speed ratchet lives - it's the one unambiguous place a "hit" is
 // detected (a wall bounce, by contrast, never ratchets: see WALL_RESTITUTION's own doc comment in
-// constants/game.ts for why the two would otherwise fight each other).
+// constants/game.ts for why the two would otherwise fight each other). One hit per return: a ball
+// already leaving is only moved clear of the paddle.
 export function applyPaddleCollision(ball: BallState, paddle: PaddleState, board: BoardLayout, speedIncrement: number, maxSpeed: number): BallState {
   const halfW = board.paddleWidth / 2
   const halfH = board.paddleHeight / 2
+  // Which way the face looks: into the court.
+  const facing = paddle.x < board.centerX ? 1 : -1
+  if ((ball.x - paddle.x) * facing <= halfW) return ball
   const rect = { x: paddle.x - halfW, y: paddle.y - halfH, width: board.paddleWidth, height: board.paddleHeight }
   const col = circleVsRect({ position: { x: ball.x, y: ball.y }, radius: board.ballRadius }, rect)
   if (!col.hit) return ball
 
   const x = ball.x + col.normal.x * col.depth
   const y = ball.y + col.normal.y * col.depth
+  if ((ball.vx - paddle.vx) * facing > 0) return { ...ball, x, y }
 
-  // Same infinite-mass-vs-finite-mass reference-frame-shift technique AirHockey's own
-  // applyPaddleCollision uses (see its own doc comment for the full derivation): transform into
-  // the paddle's own reference frame, reflect the RELATIVE velocity off the contact normal, then
-  // transform back. The paddle's own vx/vy are never read back out or modified by this function -
-  // only the live gesture (or the AI) ever moves it.
-  const relativeVelocity = { x: ball.vx - paddle.vx, y: ball.vy - paddle.vy }
-  const reflected = reflectOffNormal(relativeVelocity, col.normal, PADDLE_COLLISION_RESTITUTION)
-  const vx = reflected.x + paddle.vx
-  let vy = reflected.y + paddle.vy
+  // Reflected off the face in the paddle's own frame (the infinite-mass technique AirHockey's
+  // applyPaddleCollision documents), even at a corner: off the corner's own angle, a fast paddle threw
+  // the ball nearly straight at the side wall. The paddle's own velocity is never changed here.
+  const vx = reflectOffNormal({ x: ball.vx - paddle.vx, y: 0 }, { x: facing, y: 0 }, PADDLE_COLLISION_RESTITUTION).x + paddle.vx
+  let vy = ball.vy
 
   // Classic Pong "paddle steering": -1 at the paddle's top edge to +1 at its bottom edge, added on
   // top of the geometric reflection. Without this, a paddle held perfectly still reflects the ball

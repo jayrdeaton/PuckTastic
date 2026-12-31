@@ -5,7 +5,7 @@ import { useBackgroundPause } from '@tastic/core'
 import { MONO_FONT, useQuitConfirmation } from '@tastic/hud'
 import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering } from '@tastic/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { Text } from 'react-native-paper'
 import { useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -28,9 +28,9 @@ import { flickVelocity } from '@/shared/flick'
 import { MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
 import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
-import { DESKTOP_WEB_MIN_WIDTH } from '@/shared/rink/constants'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
+import { hasTableShape } from '@/shared/tableShape'
 import { useGameSound } from '@/shared/useGameSound'
 import { useMatchFeedback } from '@/shared/useMatchFeedback'
 
@@ -172,7 +172,7 @@ export default function GameScreen() {
     playSelectRef.current()
   }, [flippedMatch, matchIndex])
 
-  const desktopBoard = Platform.OS === 'web' && width >= DESKTOP_WEB_MIN_WIDTH
+  const tableShape = hasTableShape(width, height)
   const atComputer = useAtComputer()
   const seatSpots = seatToastSpots(atComputer)
   // 2 Player's halves (its Game Over cards and unlock toasts) meet at center ice, not the window's middle.
@@ -201,7 +201,7 @@ export default function GameScreen() {
   return (
     <View style={[styles.root, { backgroundColor: bg }]}>
       <View style={[styles.local, { width: localSize.width, height: localSize.height }]}>
-        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} coinWinner={coinWinner} showWalls={desktopBoard} />
+        <Board board={board} drawn={drawn} aim={aim} mover={moverShared} shotClock={shotClock} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} coinFlipAwaiting={coinFlipAwaiting} coinFlipPlaying={phase === 'coinFlip' && coinFlipStarted} coinWinner={coinWinner} showWalls={tableShape} />
         <TouchInputLayer humanSeats={humanPlayers} enabled={!paused && phase !== 'coinFlip'} width={localSize.width} height={localSize.height} drawn={drawn} mover={moverShared} aim={aim} onFlick={onFlick} onTouchDown={onTouchDown} onCancelLineCross={onCancelLineCross} />
         {coinFlipAwaiting && !guideCovering && <Pressable accessibilityRole='button' accessibilityLabel='Flip the coin' hapticDisabled soundDisabled style={StyleSheet.absoluteFill} onPressIn={startCoinFlip} />}
       </View>

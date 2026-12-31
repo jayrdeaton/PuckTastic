@@ -228,17 +228,10 @@ export const GOAL_DOOR_FLASH_GLOW_PEAK_OPACITY = 0.55
 // The goal celebration's timings live with it in src/shared/GoalCelebration.tsx (every hockey's since
 // 2026-12-05).
 
-// Threshold (in CSS px) above which web is treated as "desktop" rather than phone-shaped - the
-// one context that fixes the board to BOARD_ASPECT_RATIO and draws the perimeter walls (see
-// game.tsx's isDesktopWeb and utils/board.ts's isDesktopLayout), since there's no physical device
-// edge of its own to lean on there the way native or mobile web has.
-export const DESKTOP_WEB_MIN_WIDTH = 768
-
 // width:height of a real box hockey table (~8ft x 3.3ft - https://en.wikipedia.org/wiki/Box_hockey).
-// Only desktop web fixes the board to this ratio (letterboxing whichever dimension isn't the
-// tighter constraint) - native and mobile web deliberately don't: the board just fills the
-// device's own screen exactly, whatever shape that happens to be, so there's never a gap between
-// the visual wall and the physical edge a bank shot actually bounces off. See computeBoardLayout().
+// Only a wide window fixes the board to this ratio (src/shared/tableShape.ts) - a phone and a portrait
+// tablet deliberately don't: the board fills the device's own screen exactly, so there's never a gap
+// between the visual wall and the physical edge a bank shot actually bounces off.
 export const BOARD_ASPECT_RATIO = 3.3 / 8
 
 // Board/wall/player/line colors now come from the live theme (useAutoPaperTheme, see Board.tsx and

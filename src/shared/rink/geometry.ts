@@ -1,22 +1,19 @@
-import { Platform } from 'react-native'
 import type { EdgeInsets } from 'react-native-safe-area-context'
 
-import { DESKTOP_WEB_MIN_WIDTH, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, WALL_THICKNESS } from './constants'
+import { fitClearOfCornerChips } from '@/shared/desktopChips'
+import { hasTableShape } from '@/shared/tableShape'
+
+import { FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, WALL_THICKNESS } from './constants'
 import type { GoalAxis, GoalPost, GoalSide, RinkLayout, RinkPlayer } from './types'
 
-// Desktop web is the only place the rink keeps a real table's shape (longToShort) rather than filling
-// the window, and draws walls into the margin that leaves. Native and mobile web fill their
-// container exactly, so the device's own edge reads as the boundary.
-export function isDesktopRinkLayout(screenWidth: number): boolean {
-  return Platform.OS === 'web' && screenWidth >= DESKTOP_WEB_MIN_WIDTH
-}
-
-function boardMargin(screenWidth: number): number {
-  return isDesktopRinkLayout(screenWidth) ? WALL_THICKNESS : 0
+// Room for the walls drawn around a rink in its table's shape (hasTableShape). A rink that fills the
+// window needs none: the device's own edge reads as the boundary.
+function boardMargin(screenWidth: number, screenHeight: number): number {
+  return hasTableShape(screenWidth, screenHeight) ? WALL_THICKNESS : 0
 }
 
 export function computeViewportSize(screenWidth: number, screenHeight: number, insets: EdgeInsets): { width: number; height: number } {
-  const margin = boardMargin(screenWidth)
+  const margin = boardMargin(screenWidth, screenHeight)
   return {
     width: screenWidth - insets.left - insets.right - margin * 2,
     height: screenHeight - insets.top - insets.bottom - margin * 2
@@ -38,21 +35,17 @@ export function computeLocalContainerSize(screenWidth: number, screenHeight: num
 }
 
 // The rink's own short and long extents (S, L) inside the safe area: a table's shape (longToShort)
-// letterboxed on desktop web, the whole safe area anywhere else.
+// centered and clear of the corner chips in a wide window, the whole safe area anywhere else.
 function computeFieldExtents(screenWidth: number, screenHeight: number, insets: EdgeInsets, goalAxis: GoalAxis, longToShort: number): { S: number; L: number; availableShort: number; availableLong: number } {
   const { width: availableWidth, height: availableHeight } = computeViewportSize(screenWidth, screenHeight, insets)
   const availableShort = goalAxis === 'vertical' ? availableWidth : availableHeight
   const availableLong = goalAxis === 'vertical' ? availableHeight : availableWidth
 
-  let S = availableShort
-  let L = availableLong
-  if (isDesktopRinkLayout(screenWidth)) {
-    L = S * longToShort
-    if (L > availableLong) {
-      L = availableLong
-      S = L / longToShort
-    }
-  }
+  if (!hasTableShape(screenWidth, screenHeight)) return { S: availableShort, L: availableLong, availableShort, availableLong }
+
+  // The walls drawn outside it are already in computeViewportSize's margin.
+  const fit = fitClearOfCornerChips(availableWidth, availableHeight, goalAxis === 'vertical' ? 1 / longToShort : longToShort)
+  const [S, L] = goalAxis === 'vertical' ? [fit.width, fit.height] : [fit.height, fit.width]
   return { S, L, availableShort, availableLong }
 }
 
@@ -88,7 +81,7 @@ export interface RinkLayoutOptions {
   // Rounded corners and a pocket behind each goal (see below), or square corners and a goal line at
   // the safe area's edge.
   rink: boolean
-  // Long edge over short on desktop web (a table's shape).
+  // Long edge over short in a wide window (a table's shape, see hasTableShape).
   longToShort: number
   // A radius, as a fraction of S, that has to fit in the pocket behind the goal mouth (Disc Hockey's
   // discs, which skate behind the net). Without it the pocket is sized off the puck alone.
@@ -102,7 +95,7 @@ export function computeRinkLayout({ screenWidth, screenHeight, insets, goalAxis,
   const { S, L, availableShort, availableLong } = computeFieldExtents(screenWidth, screenHeight, insets, goalAxis, longToShort)
   const { shortStart, longStart, longEnd } = axisInsets(insets, goalAxis)
 
-  const margin = boardMargin(screenWidth)
+  const margin = boardMargin(screenWidth, screenHeight)
   const puckRadius = S * puckRadiusRatio
   const guardRadius = S * guardRadiusRatio
   const blockingSpan = (guardRadius + puckRadius) * 2

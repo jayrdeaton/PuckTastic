@@ -5,6 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { scheduleOnRN } from 'react-native-worklets'
 
 import { Player } from '@/games/airhockey/types'
+import { screenToLocalVector } from '@/shared/screenVector'
 
 export interface TouchInputLayerProps {
   // [1, 2] for two-player; [1] or [2] for vs-CPU, where the single human gets the whole board as
@@ -73,14 +74,6 @@ function screenToLocal(absX: number, absY: number, screenCenterX: number, screen
 // recognizer claimed which pointer on a single shared view, and lost one or both. Two separate
 // native views/recognizers have nothing left to race - each only ever sees the pointer that
 // landed on it.
-// A velocity on the screen (px per second), turned into the board's local space: screenToLocal's
-// rotation without its offsets.
-function screenToLocalVector(vx: number, vy: number, rotationDeg: 0 | 90 | -90): { x: number; y: number } {
-  if (rotationDeg === 90) return { x: vy, y: -vx }
-  if (rotationDeg === -90) return { x: -vy, y: vx }
-  return { x: vx, y: vy }
-}
-
 export default function TouchInputLayer({ humanPlayers, enabled, localWidth, localHeight, screenCenterX, screenCenterY, rotationDeg, onPaddleTarget, onPaddleRelease }: TouchInputLayerProps) {
   const solo = humanPlayers.length === 1
 

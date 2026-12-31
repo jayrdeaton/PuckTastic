@@ -25,6 +25,7 @@ const board: BoardLayout = {
 const cx = board.x + board.width / 2 // 260
 const cy = board.y + board.height / 2 // 160
 const r = board.ballRadius // 8
+const paddleLine = board.paddleX[1] // 30
 
 // Returns a value that lets a caller supply exactly N deterministic random() draws in order,
 // repeating the final value forever after - needed because computeServeVelocity calls random()
@@ -218,18 +219,50 @@ describe('applyPaddleCollision', () => {
     expect(resultBottom.vy).toBeGreaterThan(0) // steered further toward the bottom
   })
 
-  it('a ball geometrically overlapping the paddle but already separating still gets pushed out and ratcheted - col.hit is a pure overlap test, not an approach-direction test', () => {
-    const ball = { x: combined - 2, y: 0, vx: 5, vy: 0, speed: 5 } // already moving further in +x, away from the paddle at origin
+  it('only moves a ball that is already leaving clear of the paddle - one hit per return, so one step up in speed', () => {
+    const ball = { x: combined - 2, y: 0, vx: 5, vy: 0, speed: 5 }
     const paddle = { x: 0, y: 0, vx: 0, vy: 0 }
+    expect(applyPaddleCollision(ball, paddle, board, speedIncrement, maxSpeed)).toEqual({ ...ball, x: combined })
+  })
+
+  it.each([1, 2] as const)("lets a ball past player %i's face go by - the paddle's end doesn't play it", (player) => {
+    const paddle = { x: board.paddleX[player], y: cy, vx: 0, vy: -20 }
+    const toward = player === 1 ? -1 : 1
+    const ball = { x: paddle.x + toward, y: cy - halfH - 2, vx: 5 * toward, vy: 0, speed: 5 }
+    expect(applyPaddleCollision(ball, paddle, board, speedIncrement, maxSpeed)).toBe(ball)
+  })
+
+  it('returns a ball caught on a corner by a fast paddle, without throwing it at the side wall', () => {
+    const paddle = { x: board.paddleX[1], y: cy, vx: 0, vy: -MAX_PADDLE_SPEED }
+    const ball = { x: paddle.x + halfW + 2, y: cy - halfH - 4, vx: -5, vy: 0, speed: 5 }
     const result = applyPaddleCollision(ball, paddle, board, speedIncrement, maxSpeed)
-    // reflectOffNormal's own internal dot >= 0 check leaves an already-separating RELATIVE
-    // velocity untouched - but applyPaddleCollision still re-normalizes that (direction-preserved)
-    // result onto the ratcheted magnitude regardless, since col.hit alone (a pure geometric
-    // overlap test) is what gates the ratchet here, not whether the ball was approaching or
-    // separating. Direction stays +x (unchanged); only the MAGNITUDE moves to speed + increment.
-    expect(result.vx).toBeGreaterThan(0)
-    expect(result.speed).toBeCloseTo(5 + speedIncrement, 5)
-    expect(Math.hypot(result.vx, result.vy)).toBeCloseTo(5 + speedIncrement, 5)
+    expect(result.vx).toBeGreaterThan(Math.abs(result.vy))
+  })
+
+  // The live site, 2026-12-30: a paddle slid along its line onto a ball beside it, and the match froze
+  // with the ball inside the paddle at the wall.
+  it('never keeps a ball: every one is returned or missed, wherever a paddle slides into it', () => {
+    for (const speed of [4, 9, 20])
+      for (let from = 40; from <= 280; from += 12)
+        for (let y = 20; y <= 300; y += 14) {
+          let ball = { x: paddleLine + 40, y, vx: -speed * 0.9, vy: -speed * 0.43, speed }
+          let paddleY = from
+          let ticks = 0
+          for (; ticks < 200; ticks++) {
+            const next = Math.max(board.paddleMinY, Math.min(board.paddleMaxY, paddleY + Math.max(-MAX_PADDLE_SPEED, Math.min(MAX_PADDLE_SPEED, ball.y - paddleY))))
+            const paddle = { x: paddleLine, y: next, vx: 0, vy: next - paddleY }
+            paddleY = next
+            let scored = null
+            const substeps = computeTickSubsteps(ball.speed, 1, board.paddleWidth)
+            for (let i = 0; i < substeps && scored === null; i++) {
+              const result = stepPhysics(applyPaddleCollision(ball, paddle, board, 0.5, maxSpeed), board, 1 / substeps)
+              ball = { x: result.x, y: result.y, vx: result.vx, vy: result.vy, speed: result.speed }
+              scored = result.scored
+            }
+            if (scored !== null || ball.x > cx) break
+          }
+          expect(ticks).toBeLessThan(200)
+        }
   })
 })
 

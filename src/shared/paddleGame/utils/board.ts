@@ -1,18 +1,8 @@
-import { Platform } from 'react-native'
 import { EdgeInsets } from 'react-native-safe-area-context'
 
 import { fitClearOfCornerChips } from '@/shared/desktopChips'
-import { BALL_RADIUS_RATIO, BRICK_DEPTH_RATIO, BRICK_GAP_RATIO, DESKTOP_WEB_MIN_WIDTH, PADDLE_HEIGHT_RATIOS, PADDLE_INSET_RATIO, PADDLE_WIDTH_RATIO, SERVE_REST_GAP_RADII, SHARED_BRICK_FIELD_Y_MARGIN_RATIO, SHARED_BRICK_ROWS, SHARED_BRICKS_PER_ROW, SOLO_BRICK_FAR_GAP_ROWS, SOLO_BRICK_ROWS, SOLO_BRICKS_PER_ROW, TABLE_WIDTH_TO_HEIGHT_RATIO, WALL_THICKNESS } from '@/shared/paddleGame/constants/game'
+import { BALL_RADIUS_RATIO, BRICK_DEPTH_RATIO, BRICK_GAP_RATIO, PADDLE_HEIGHT_RATIOS, PADDLE_INSET_RATIO, PADDLE_WIDTH_RATIO, SERVE_REST_GAP_RADII, SHARED_BRICK_FIELD_Y_MARGIN_RATIO, SHARED_BRICK_ROWS, SHARED_BRICKS_PER_ROW, SOLO_BRICK_FAR_GAP_ROWS, SOLO_BRICK_ROWS, SOLO_BRICKS_PER_ROW, TABLE_WIDTH_TO_HEIGHT_RATIO, WALL_THICKNESS } from '@/shared/paddleGame/constants/game'
 import { BoardLayout, Brick, PaddleSizeLevel, PaddleStates, Player } from '@/shared/paddleGame/types'
-
-// Mirrors AirHockey's own isDesktopLayout - desktop web is the only context that fixes the board
-// to a fixed aspect ratio (TABLE_WIDTH_TO_HEIGHT_RATIO) rather than filling the viewport exactly.
-// Native and mobile web fill their container exactly, so the device's own physical edge already
-// reads as the boundary with zero gap. On desktop the court and its walls also keep clear of the back
-// and settings chips in the page's top corners (fitClearOfCornerChips).
-function isDesktopLayout(screenWidth: number): boolean {
-  return Platform.OS === 'web' && screenWidth >= DESKTOP_WEB_MIN_WIDTH
-}
 
 export function computeViewportSize(screenWidth: number, screenHeight: number, insets: EdgeInsets): { width: number; height: number } {
   return { width: screenWidth - insets.left - insets.right, height: screenHeight - insets.top - insets.bottom }
@@ -23,15 +13,15 @@ export function computeViewportSize(screenWidth: number, screenHeight: number, i
 // local X). The rendering layer (the play screen) is what turns this local space onto the real
 // screen - see the note below - so this function never needs to know the window's shape; the play
 // screen alone decides which real width/height to feed it based on the live orientationMode.
-// desktop: whether the court takes its computer shape. The play screen passes its own check (the
-// window's width), since it hands this a turned court's length as its width: a phone browser's 812pt
-// screen height passed DESKTOP_WEB_MIN_WIDTH and got the letterboxed computer court without its walls.
-export function computeBoardLayout(screenWidth: number, screenHeight: number, insets: EdgeInsets, paddleSize: PaddleSizeLevel = 'medium', desktop: boolean = isDesktopLayout(screenWidth)): BoardLayout {
+// tableShape: whether the court keeps its own shape (TABLE_WIDTH_TO_HEIGHT_RATIO), clear of the corner
+// chips, instead of filling the window. The play screen passes hasTableShape of the window itself,
+// since it hands this a turned court's length as its width.
+export function computeBoardLayout(screenWidth: number, screenHeight: number, insets: EdgeInsets, paddleSize: PaddleSizeLevel = 'medium', tableShape: boolean = false): BoardLayout {
   const { width: availableWidth, height: availableHeight } = computeViewportSize(screenWidth, screenHeight, insets)
 
   let width = availableWidth
   let height = availableHeight
-  if (desktop) {
+  if (tableShape) {
     const fit = fitClearOfCornerChips(availableWidth, availableHeight, TABLE_WIDTH_TO_HEIGHT_RATIO, WALL_THICKNESS)
     width = fit.width
     height = fit.height

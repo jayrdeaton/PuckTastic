@@ -57,22 +57,14 @@ describe('paddleMinY / paddleMaxY', () => {
   })
 })
 
-describe('desktop web letterboxing', () => {
-  const originalPlatform = require('react-native').Platform.OS
-
-  afterEach(() => {
-    require('react-native').Platform.OS = originalPlatform
-  })
-
-  it('fixes the board to TABLE_WIDTH_TO_HEIGHT_RATIO on wide desktop web viewports', () => {
-    require('react-native').Platform.OS = 'web'
-    const board = computeBoardLayout(2000, 900, insets, 'medium') // width is the tight constraint here
+describe('table shape', () => {
+  it('fixes the board to TABLE_WIDTH_TO_HEIGHT_RATIO when asked for it (hasTableShape, the play screen)', () => {
+    const board = computeBoardLayout(2000, 900, insets, 'medium', true)
     expect(board.width / board.height).toBeCloseTo(TABLE_WIDTH_TO_HEIGHT_RATIO, 3)
     expect(board.width).toBeLessThan(2000) // letterboxing actually engaged, not just a coincidence
   })
 
-  it('does not letterbox on native/mobile - the board fills the viewport exactly, whatever its shape', () => {
-    require('react-native').Platform.OS = 'ios'
+  it('otherwise fills the viewport exactly, whatever its shape', () => {
     const board = computeBoardLayout(2000, 900, insets, 'medium')
     expect(board.width).toBeCloseTo(2000, 5)
     expect(board.height).toBeCloseTo(900, 5)

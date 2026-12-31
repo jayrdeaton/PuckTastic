@@ -41,8 +41,8 @@ describe('goal width always leaves GOAL_OPEN_FRACTION of open net around a cente
 
 describe('rotating the device (swapping which real dimension is short/long) produces geometrically equivalent local geometry', () => {
   it.each(sizes)('vertical(W,H) and horizontal(H,W) agree on every geometry field, at puckSize=%s', (size) => {
-    const vertical = computeBoardLayout(400, 900, insets, 'vertical', size, 'medium', true)
-    const horizontal = computeBoardLayout(900, 400, insets, 'horizontal', size, 'medium', true)
+    const vertical = computeBoardLayout(900, 1000, insets, 'vertical', size, 'medium', true)
+    const horizontal = computeBoardLayout(1000, 900, insets, 'horizontal', size, 'medium', true)
     expect(horizontal.x).toBeCloseTo(vertical.x, 5)
     expect(horizontal.y).toBeCloseTo(vertical.y, 5)
     expect(horizontal.width).toBeCloseTo(vertical.width, 5)

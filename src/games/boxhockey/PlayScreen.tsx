@@ -15,7 +15,7 @@ import { useDispatch } from 'react-redux'
 import type { Action, Dispatch } from 'redux'
 
 import Board from '@/games/boxhockey/components/BoardHost'
-import { COIN_FLIP_TOTAL_MS, DESKTOP_WEB_MIN_WIDTH, FRICTION_LEVELS, INTERCEPT_SPEED_THRESHOLDS, MAX_FLICK_GESTURE_MS, MIN_SHOOT_DRAG, SHOT_PREVIEW_LENGTH_RATIOS, STRIKE_DURATION_MS } from '@/games/boxhockey/constants/game'
+import { COIN_FLIP_TOTAL_MS, FRICTION_LEVELS, INTERCEPT_SPEED_THRESHOLDS, MAX_FLICK_GESTURE_MS, MIN_SHOOT_DRAG, SHOT_PREVIEW_LENGTH_RATIOS, STRIKE_DURATION_MS } from '@/games/boxhockey/constants/game'
 import { useAIOpponent } from '@/games/boxhockey/hooks/useAIOpponent'
 import { useFaceoff } from '@/games/boxhockey/hooks/useFaceoff'
 import { canTripleTap, passesFlickShotGate, useGameState } from '@/games/boxhockey/hooks/useGameState'
@@ -31,6 +31,7 @@ import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverl
 import { GOAL_PAUSE_MS } from '@/shared/matchTiming'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
+import { hasTableShape } from '@/shared/tableShape'
 import { useGameSound } from '@/shared/useGameSound'
 import { useMatchFeedback } from '@/shared/useMatchFeedback'
 
@@ -229,12 +230,10 @@ export default function GameScreen() {
   // ready-check pulse, no separate prompt chrome needed here.
   const coinFlipAwaitingTap = phase === 'coinFlip' && !coinFlipStarted
 
-  // On a phone (native or mobile web), the device's own physical edges already read as "the
-  // wall" - no drawn perimeter needed. Desktop web has no such edge (the board just floats in an
-  // arbitrarily-sized browser window), so it's the one place Board.tsx still draws the perimeter
-  // walls (see showWalls below). The board's desktop shape: mirrors utils/board.ts's
-  // isDesktopLayout, so it's the window's width, not whether this is a computer.
-  const desktopBoard = Platform.OS === 'web' && width >= DESKTOP_WEB_MIN_WIDTH
+  // On a phone or a portrait tablet the device's own physical edges already read as "the wall" - no
+  // drawn perimeter needed. In a wide window the board floats in its table's shape (as
+  // computeBoardLayout lays it out), so Board.tsx draws the perimeter walls there.
+  const tableShape = hasTableShape(width, height)
   // A computer (the shell's useAtComputer: the web without a touch-first screen, at any width): it
   // has a keyboard (the faceoff's key hints) and its two players sit side by side (MatchOverlays).
   const atComputer = useAtComputer()
@@ -806,7 +805,7 @@ export default function GameScreen() {
       <View style={[styles.boardArea, { marginTop: boardAreaMarginTop }]}>
         <GestureDetector gesture={panGesture.enabled(gestureEnabled)}>
           <View style={styles.boardAreaTouchable}>
-            <Board board={board} puck={puck} drawn={drawn} aim={displayAim} phase={phase} currentPlayer={currentPlayer} aimingPlayer={aimingPlayer} isIntercepting={isIntercepting} puckInterceptable={puckInterceptable} lastScoredGoal={lastScoredGoal} scores={scores} scoreToWin={scoreToWin} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} faceoff={faceoff} tripleTap={tripleTap} controlScheme={controlScheme[aimingPlayer]} coinFlipStarted={coinFlipStarted} showWalls={desktopBoard} previewLengthPx={shotPreviewLengthPx} shotPreviewLength={roundSettings.shotPreviewLength} friction={friction} />
+            <Board board={board} puck={puck} drawn={drawn} aim={displayAim} phase={phase} currentPlayer={currentPlayer} aimingPlayer={aimingPlayer} isIntercepting={isIntercepting} puckInterceptable={puckInterceptable} lastScoredGoal={lastScoredGoal} scores={scores} scoreToWin={scoreToWin} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} faceoff={faceoff} tripleTap={tripleTap} controlScheme={controlScheme[aimingPlayer]} coinFlipStarted={coinFlipStarted} showWalls={tableShape} previewLengthPx={shotPreviewLengthPx} shotPreviewLength={roundSettings.shotPreviewLength} friction={friction} />
           </View>
         </GestureDetector>
 

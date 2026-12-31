@@ -1,8 +1,9 @@
-import { Platform } from 'react-native'
 import { EdgeInsets } from 'react-native-safe-area-context'
 
-import { BOARD_ASPECT_RATIO, DESKTOP_WEB_MIN_WIDTH, DIVIDER_HOLE_TO_PUCK_RADIUS, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, GRAVITY_WELL_ATTRACT_STRENGTH, GRAVITY_WELL_CORNER_REPEL_STRENGTH, PUCK_SIZE_RATIOS, WALL_POST_RADIUS_RATIO, WALL_THICKNESS } from '@/games/boxhockey/constants/game'
+import { BOARD_ASPECT_RATIO, DIVIDER_HOLE_TO_PUCK_RADIUS, FACEOFF_ZONE_RADIUS_RATIO, GOAL_LINE_STROKE_WIDTH, GRAVITY_WELL_ATTRACT_STRENGTH, GRAVITY_WELL_CORNER_REPEL_STRENGTH, PUCK_SIZE_RATIOS, WALL_POST_RADIUS_RATIO, WALL_THICKNESS } from '@/games/boxhockey/constants/game'
 import { BoardLayout, BoardVariant, GoalPost, GravityWell, Obstacle, Player, PuckSizeLevel, WallPost } from '@/games/boxhockey/types'
+import { fitClearOfCornerChips } from '@/shared/desktopChips'
+import { hasTableShape } from '@/shared/tableShape'
 
 export const BOARD_VARIANT_LABELS: Record<BoardVariant, string> = {
   classic: 'Classic',
@@ -224,21 +225,12 @@ function buildWallPosts(variant: BoardVariant, x: number, y: number, width: numb
   }
 }
 
-// Mirrors game.tsx's own isDesktopWeb - needs the live screen width, so unlike most of this
-// file's inputs it can't be a plain constant. Desktop web is the only context that (a) fixes the
-// board to its real-world aspect ratio rather than filling the viewport exactly (see
-// computeBoardLayout) and (b) draws perimeter walls into the margin that leaves (see boardMargin
-// and Board.tsx's showWalls) - everywhere else there's no room for either to matter: native and
-// mobile web fill their container exactly, so the device's own physical edge already reads as
-// the boundary with zero gap. That zero gap isn't just cosmetic - a bank shot only reads
-// correctly if the wall the puck bounces off is exactly where the screen visually ends, not
-// behind an arbitrary letterboxed margin the player has to mentally account for.
-function isDesktopLayout(screenWidth: number): boolean {
-  return Platform.OS === 'web' && screenWidth >= DESKTOP_WEB_MIN_WIDTH
-}
-
-function boardMargin(screenWidth: number): number {
-  return isDesktopLayout(screenWidth) ? WALL_THICKNESS : 0
+// Room for the perimeter walls Board.tsx draws around a board in its table's shape (hasTableShape,
+// its showWalls). Everywhere else the board fills its container exactly, so the device's own physical
+// edge reads as the boundary with zero gap. That isn't just cosmetic - a bank shot only reads
+// correctly if the wall the puck bounces off is where the screen visually ends, or a drawn wall.
+function boardMargin(screenWidth: number, screenHeight: number): number {
+  return hasTableShape(screenWidth, screenHeight) ? WALL_THICKNESS : 0
 }
 
 // Size of the board's own container (the flex-child View in game.tsx, which starts right at
@@ -246,7 +238,7 @@ function boardMargin(screenWidth: number): number {
 // is still reserved (not laid out into, just subtracted here) so the board's own bottom edge
 // stays clear of the home indicator.
 export function computeViewportSize(screenWidth: number, screenHeight: number, insets: EdgeInsets): { width: number; height: number } {
-  const margin = boardMargin(screenWidth)
+  const margin = boardMargin(screenWidth, screenHeight)
   return {
     width: screenWidth - margin * 2,
     height: screenHeight - insets.top - insets.bottom - margin * 2
@@ -259,24 +251,13 @@ export function computeBoardLayout(screenWidth: number, screenHeight: number, in
   // double-count it, pushing the board off the bottom of the screen.
   const { width: availableWidth, height: availableHeight } = computeViewportSize(screenWidth, screenHeight, insets)
 
-  // Desktop web fixes the board to its real-world aspect ratio (see BOARD_ASPECT_RATIO) rather
-  // than stretching to fill whatever shape window it's in - fit whichever dimension is the
-  // tighter constraint exactly, and center the board in the other, leaving it letterboxed there
-  // instead of distorted. Native and mobile web skip this entirely and just fill the container
-  // exactly (whatever shape that device's screen happens to be) - see isDesktopLayout above for
-  // why: any letterboxing there would put a gap between the visual wall and the physical edge a
-  // bank shot actually bounces off.
-  let width = availableWidth
-  let height = availableHeight
-  if (isDesktopLayout(screenWidth)) {
-    height = width / BOARD_ASPECT_RATIO
-    if (height > availableHeight) {
-      height = availableHeight
-      width = height * BOARD_ASPECT_RATIO
-    }
-  }
+  // A wide window keeps the table's real-world aspect ratio (see BOARD_ASPECT_RATIO), centered, with
+  // the corner chips beside it, rather than stretching to the window's shape. A phone or a portrait
+  // tablet fills the container exactly - see boardMargin above for why.
+  const fills = { width: availableWidth, height: availableHeight }
+  const { width, height } = hasTableShape(screenWidth, screenHeight) ? fitClearOfCornerChips(availableWidth, availableHeight, BOARD_ASPECT_RATIO) : fills
 
-  const margin = boardMargin(screenWidth)
+  const margin = boardMargin(screenWidth, screenHeight)
   const x = margin + (availableWidth - width) / 2
   const outerY = margin + (availableHeight - height) / 2
 

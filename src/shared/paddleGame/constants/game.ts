@@ -2,11 +2,10 @@ import { BallSpeedLevel, PaddleSizeLevel } from '@/shared/paddleGame/types'
 
 export const WALL_THICKNESS = 10
 
-// width:height for the outer letterboxed container on desktop web only - a much wider, shallower
+// width:height for the outer letterboxed container in a wide window only (src/shared/tableShape.ts) - a much wider, shallower
 // shape than AirHockey's TABLE_LONG_TO_SHORT_RATIO (a real air-hockey table's ~2:1), matching a
 // classic Pong court's own proportions instead.
 export const TABLE_WIDTH_TO_HEIGHT_RATIO = 16 / 9
-export const DESKTOP_WEB_MIN_WIDTH = 768
 
 // Ball/paddle sizing, all as a fraction of board HEIGHT (unlike AirHockey's short-edge-fraction
 // convention) - Pong's court is fixed wide/landscape-native in local space (paddles always at

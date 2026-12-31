@@ -54,17 +54,7 @@ describe('fitClearOfCornerChips', () => {
   })
 })
 
-describe("Paddles' and Breaker's court on desktop web", () => {
-  const originalPlatform = require('react-native').Platform.OS
-
-  beforeEach(() => {
-    require('react-native').Platform.OS = 'web'
-  })
-
-  afterEach(() => {
-    require('react-native').Platform.OS = originalPlatform
-  })
-
+describe("Paddles' and Breaker's court in a wide window", () => {
   it.each([
     [1280, 800],
     [1280, 720],
@@ -72,7 +62,7 @@ describe("Paddles' and Breaker's court on desktop web", () => {
     [1440, 900],
     [1024, 768]
   ])('at %ix%i, the court and its walls stay clear of the corner chips', (w, h) => {
-    const board = computeBoardLayout(w, h, insets, 'medium')
+    const board = computeBoardLayout(w, h, insets, 'medium', true)
     expect(board.width / board.height).toBeCloseTo(TABLE_WIDTH_TO_HEIGHT_RATIO, 5)
     const drawn = { x: board.x - WALL_THICKNESS, y: board.y - WALL_THICKNESS, width: board.width + 2 * WALL_THICKNESS, height: board.height + 2 * WALL_THICKNESS }
     for (const chip of chipRects(w)) expect(overlaps(drawn, chip)).toBe(false)

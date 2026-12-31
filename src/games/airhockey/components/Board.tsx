@@ -32,9 +32,8 @@ export interface BoardProps {
   // than expecting a return to 0.
   goalDoorHitCount: number
   lastGoalDoorSide: GoalSide | null
-  // Perimeter walls (all four sides, rink off only) - see game.tsx's isDesktopWeb. On a phone
-  // (native or mobile web) they'd sit redundantly right against the device's own physical edge,
-  // which already reads as the boundary; only desktop web, with no such edge, gets them.
+  // Walls all the way around - only in a wide window, where the rink keeps its table's shape
+  // (hasTableShape). One that fills the window has the device's own edge.
   showWalls: boolean
   // Whether the rink is turned (a wide window): its canvas can't be opaque then (see BoardCanvas).
   turned: boolean

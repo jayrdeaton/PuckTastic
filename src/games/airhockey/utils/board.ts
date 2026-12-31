@@ -9,8 +9,8 @@ import { computeRinkLayout, playerGoalSide } from '@/shared/rink/geometry'
 export { centerPuck, computeLocalContainerSize, computeViewportSize, faceoffZoneCenter, faceoffZoneCenters, faceoffZoneRadius, playerGoalSide } from '@/shared/rink/geometry'
 
 // Air Hockey's rink (see computeRinkLayout): puck and mallet sized by the loadout's tiers, the goal
-// derived from the span a centered mallet blocks (GOAL_OPEN_FRACTION), a real table's 2:1 shape on
-// desktop web. goalAxis only decides which real screen dimension is the short edge.
+// derived from the span a centered mallet blocks (GOAL_OPEN_FRACTION), a real table's 2:1 shape in
+// a wide window (hasTableShape). goalAxis only decides which real screen dimension is the short edge.
 export function computeBoardLayout(screenWidth: number, screenHeight: number, insets: EdgeInsets, goalAxis: GoalAxis, puckSize: PuckSizeLevel = 'medium', paddleSize: PaddleSizeLevel = 'medium', rink: boolean = false): BoardLayout {
   const rinkLayout = computeRinkLayout({ screenWidth, screenHeight, insets, goalAxis, puckRadiusRatio: PUCK_SIZE_RATIOS[puckSize], guardRadiusRatio: PADDLE_SIZE_RATIOS[paddleSize], openFraction: GOAL_OPEN_FRACTION, rink, longToShort: TABLE_LONG_TO_SHORT_RATIO })
   return { ...rinkLayout, paddleRadius: rinkLayout.width * PADDLE_SIZE_RATIOS[paddleSize] }

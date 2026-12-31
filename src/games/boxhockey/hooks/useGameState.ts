@@ -9,6 +9,7 @@ import { clampBladeToBoard, isBladeClear, resolveStickContact } from '@/games/bo
 import { passesFlickShotGate } from '@/shared/flick'
 import { changedBesides, useMotionReducer } from '@/shared/motion/useMotionReducer'
 import { countDoorHit, puckPocket } from '@/shared/rink/pocket'
+import { rescaleBody, useRinkResize } from '@/shared/rink/resize'
 
 type Action =
   | { type: 'AIM_START'; x: number; y: number }
@@ -18,6 +19,7 @@ type Action =
   | { type: 'APPLY_STRIKE' }
   | { type: 'PHYSICS_STEP'; board: BoardLayout; dt: number; interceptTouch: { x: number; y: number; vx: number; vy: number } | null }
   | { type: 'NEXT_ROUND'; board: BoardLayout; zoneIndex: 0 | 1; faceoffZones: [0 | 1, 0 | 1]; faceoffReadyGuess: [0 | 1, 0 | 1] }
+  | { type: 'RESCALE'; prevBoard: BoardLayout; board: BoardLayout }
   | { type: 'RESET'; board: BoardLayout; coinFlipWinner: Player; zoneIndex: 0 | 1; faceoffZones: [0 | 1, 0 | 1]; faceoffReadyGuess: [0 | 1, 0 | 1] }
   | { type: 'COIN_FLIP_DONE' }
   | { type: 'FACEOFF_COUNT'; count: 2 | 1 }
@@ -458,6 +460,13 @@ export function makeReducer(scoreToWin: number, tipoffMode: TipoffMode, friction
       case 'RESET':
         return makeInitialState(action.board, tipoffMode, action.coinFlipWinner, action.zoneIndex, action.faceoffZones, action.faceoffReadyGuess)
 
+      // The window was resized (a Mac's or a browser's, a tablet turned): the puck keeps its place on
+      // the table, which moved and changed size under it. An aim goes, as on a pause (AIM_CANCEL): it
+      // was drawn on the old table, and useAIOpponent drops the CPU's windup timers on a new board, so
+      // a CPU left in 'aiming' would never shoot. Back in 'idle' it plans again.
+      case 'RESCALE':
+        return { ...state, phase: state.phase === 'aiming' ? 'idle' : state.phase, aim: state.phase === 'aiming' ? null : state.aim, interceptAim: null, puck: rescaleBody(state.puck, action.prevBoard, action.board) }
+
       // Fired by game.tsx's own COIN_FLIP_TOTAL_MS timer once the coin-flip ceremony (Board.tsx)
       // finishes playing - the winner/puck placement were already decided back at RESET (see
       // makeInitialState above), so this is nothing more than handing control to the winner,
@@ -817,6 +826,9 @@ export function useGameState(board: BoardLayout, scoreToWin: number, tipoffMode:
     },
     [dispatch]
   )
+
+  const rescale = useCallback((prevBoard: BoardLayout, nextBoard: BoardLayout) => dispatch({ type: 'RESCALE', prevBoard, board: nextBoard }), [dispatch])
+  useRinkResize(board, rescale, resetGame)
 
   const coinFlipDone = useCallback(() => {
     dispatch({ type: 'COIN_FLIP_DONE' })

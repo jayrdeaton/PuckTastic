@@ -4,7 +4,7 @@ import { rotateInsets, useBackgroundPause, useOrientationState } from '@tastic/c
 import { useQuitConfirmation } from '@tastic/hud'
 import { humanSeatsFor, liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering } from '@tastic/shell'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useDispatch } from 'react-redux'
 import type { Action, Dispatch } from 'redux'
@@ -12,7 +12,7 @@ import type { Action, Dispatch } from 'redux'
 import Board from '@/games/airhockey/components/BoardHost'
 import KeyboardInputLayer from '@/games/airhockey/components/KeyboardInputLayer'
 import TouchInputLayer from '@/games/airhockey/components/TouchInputLayer'
-import { DESKTOP_WEB_MIN_WIDTH, FRICTION_LEVELS } from '@/games/airhockey/constants/game'
+import { FRICTION_LEVELS } from '@/games/airhockey/constants/game'
 import { useAIOpponent } from '@/games/airhockey/hooks/useAIOpponent'
 import { useGameState } from '@/games/airhockey/hooks/useGameState'
 import { useGameStats } from '@/games/airhockey/hooks/useGameStats'
@@ -25,6 +25,7 @@ import { matchHasProgress } from '@/shared/matchHasProgress'
 import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
+import { hasTableShape } from '@/shared/tableShape'
 import { useMatchFeedback } from '@/shared/useMatchFeedback'
 
 // Converts a point expressed in the board's own LOCAL coordinate space (the same frame board.x/y
@@ -180,10 +181,8 @@ export default function GameScreen() {
 
   useAIOpponent(state, board, aiPlayer, aiDifficulty, paused, setPaddleTarget, onStep)
 
-  // The rink's desktop shape (a fixed ratio with drawn walls, a browser window at least
-  // DESKTOP_WEB_MIN_WIDTH wide): mirrors utils/board.ts's isDesktopLayout, so it's the window's width,
-  // not whether this is a computer.
-  const desktopBoard = Platform.OS === 'web' && width >= DESKTOP_WEB_MIN_WIDTH
+  // The rink's own shape with drawn walls, in a wide window (as computeBoardLayout lays it out).
+  const tableShape = hasTableShape(width, height)
   // A computer (the shell's useAtComputer: the web without a touch-first screen, at any width): its
   // two players sit side by side, so nothing of player 2's is turned to face the far end.
   const atComputer = useAtComputer()
@@ -244,7 +243,7 @@ export default function GameScreen() {
           player 1 (local bottom) on the screen's RIGHT, '-90deg' puts them on the LEFT. */}
       <View style={[styles.viewport, { width, height }]}>
         <View style={[styles.localContainer, { width: localSize.width, height: localSize.height }, rotationDeg !== 0 && { transform: [{ rotate: `${rotationDeg}deg` }] }]}>
-          <Board board={board} drawn={drawn} phase={phase} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} showWalls={desktopBoard} turned={rotationDeg !== 0} />
+          <Board board={board} drawn={drawn} phase={phase} scores={scores} scoreToWin={scoreToWin} lastScoredGoal={lastScoredGoal} scoredAt={lastScoredGoal !== null ? state.puck : null} goalDoorHitCount={goalDoorHitCount} lastGoalDoorSide={lastGoalDoorSide} showWalls={tableShape} turned={rotationDeg !== 0} />
           {/* Zones themselves still live inside this same rotated container - DOM/native hit-
               testing needs their rotated screen footprint to correctly decide WHICH zone a touch
               landed on; only the resulting coordinate VALUE (screenToLocal, using
@@ -253,10 +252,10 @@ export default function GameScreen() {
         </View>
       </View>
 
-      {/* Web-only, additive keyboard input - see that component's own doc for why it needs no
-      rotation-awareness the way TouchInputLayer does. It reads the paddles' live positions every
-      frame (livePaddles), since a tick that only moves them doesn't render. */}
-      <KeyboardInputLayer enabled={!paused} humanPlayers={humanPlayers} controlScheme={roundSettings.controlScheme} paddlePos={livePaddles} onPaddleTarget={setPaddleTarget} />
+      {/* The keys, on the web, on top of the pointer: by the screen's directions, so they need the
+      rink's turn. They nudge from the mallets' live positions (livePaddles), since a tick that only
+      moves them doesn't render. */}
+      <KeyboardInputLayer enabled={!paused} humanPlayers={humanPlayers} controlScheme={roundSettings.controlScheme} rotationDeg={rotationDeg} tableWidth={board.width} paddlePos={livePaddles} onPaddleTarget={setPaddleTarget} />
 
       {/* Game Over overlay - upright whatever the rink's turn.
           2 Player gets one card per seat instead, each in that player's half and turned to face

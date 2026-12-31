@@ -21,9 +21,8 @@ export interface BoardProps {
   // re-record held the drawing for 2 to 4 frames on an LG Stylo 6, freezing a paddle under a moving
   // finger right as the ball was served (2026-12-03).
   waiting: SharedValue<boolean>
-  // Perimeter top/bottom walls - see game.tsx's isDesktopWeb. On a phone (native or mobile web)
-  // they'd sit redundantly right against the device's own physical edge, which already reads as the
-  // boundary; only desktop web, with no such edge, gets them drawn.
+  // Perimeter top/bottom walls - only for a court in its own shape in a wide window
+  // (hasTableShape). One that fills the window has the device's own edge as its boundary.
   showWalls: boolean
   // The brick field's layout. Which bricks are broken comes from brokenBricks, so a brick breaking
   // doesn't render the board: see the memo below.
@@ -108,7 +107,7 @@ function Board({ board, drawn, waiting, showWalls, bricks, brokenBricks, soloMod
           <DashPathEffect intervals={[10, 10]} />
         </Line>
 
-        {/* Perimeter top/bottom walls - desktop web only, see BoardProps' showWalls doc comment. */}
+        {/* Perimeter top/bottom walls - a wide window only, see BoardProps' showWalls doc comment. */}
         {showWalls && (
           <>
             <Rect x={x - wallThickness} y={y - wallThickness} width={width + wallThickness * 2} height={wallThickness} color={wallColor} />
