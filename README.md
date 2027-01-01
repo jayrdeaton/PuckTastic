@@ -40,31 +40,35 @@ PuckTastic is a pack of physics-driven puck games for iOS, Android, and web, and
 - **The hockeys' shared ice and chrome (`src/shared/`):** Box Hockey, Air Hockey and Disc Hockey read one set of puck friction levels and one set of mid-slide speeds (`ice.ts`), and Box Hockey and Disc Hockey draw the same turn halo (`turnGlow.ts`), flick marker (`FlickAnchor.tsx`) and coin flip (`CoinFlip.tsx`).
 - **Paddles and Breaker (`src/shared/paddleGame/`):** one engine for both. The puck has no friction: its speed tier sets the serve speed and how much each paddle hit adds, and its speed is tracked as one number so many hits in a row can't drift. Bricks bounce the puck with a little random jitter, so a partly cleared field can't trap it in a loop, and they don't speed it up. The CPU tracks the puck the same watch-and-adjust way as Air Hockey's.
 - **Board geometry:** each game's board is sized from the screen and its puck and paddle settings, so every size stays playable. On native and mobile web a board fills the screen edge to edge; desktop web gives each board a fixed table shape. Phones stay in portrait; tablets turn with the OS, and Air Hockey, Paddles and Breaker turn their board to fit a wide window.
-- **Skia rendering across platforms:** the boards, pucks, paddles, bricks, score wedges, goal celebrations, gravity-well swirls, and the coin flip are drawn with React Native Skia and `@tastic/sprites`. On the web each board loads only once CanvasKit (WASM) is ready; on native it draws on the first frame.
-- **Tests:** 79 Jest suites with 1076 tests covering each game's physics and board geometry, the AI opponents, face-off knocks, the slap-shot and Stick paths, Triple Tap sequencing, a turn-alternation fuzz test, Disc Hockey's turns and shot clock, bricks and lives, stats and achievements for every game, the How to Play copy, the store and its migrations, background pause, and profile syncing.
+- **Skia rendering across platforms:** the boards, pucks, paddles, bricks, score wedges, goal celebrations, gravity-well swirls, and the coin flip are drawn with React Native Skia, the plain shapes and the swirl from `@tastic/sprites` and the rink's own markings from `src/shared/rink/`. On the web each board loads only once CanvasKit (WASM) is ready (`@rific/skia`); on native it draws on the first frame.
+- **Tests:** 84 Jest suites with 1135 tests covering each game's physics and board geometry, the AI opponents, face-off knocks, the slap-shot and Stick paths, Triple Tap sequencing, a turn-alternation fuzz test, Disc Hockey's turns and shot clock, bricks and lives, stats and achievements for every game, the How to Play copy, the store and its migrations, background pause, and profile syncing.
 
 ## Built on
 
 | Package | Used for |
 | --- | --- |
 | [`@tastic/shell`](https://www.npmjs.com/package/@tastic/shell) | The pack's frame: Home, loadouts, stats, profiles, settings, the store, and the contract each game fills in |
-| [`@tastic/core`](https://github.com/jayrdeaton/React-Native-Game-Core) | Game loop, seat mode from the window's shape, tilt in the screen's axes, settled window sizing for the web canvas, background pause |
-| [`@tastic/physics`](https://www.npmjs.com/package/@tastic/physics) | Circle/rect/rounded-corner collision, reflection, friction, gravity wells, goal-wedge geometry |
-| [`@tastic/input`](https://www.npmjs.com/package/@tastic/input) | Drag-to-aim vector math, desktop key schemes |
+| [`@tastic/core`](https://github.com/jayrdeaton/React-Native-Game-Core) | Game loop, seat mode from the window's shape, background pause |
+| [`@tastic/physics`](https://www.npmjs.com/package/@tastic/physics) | Circle/rect/rounded-corner collision, reflection, friction, gravity wells |
+| [`@tastic/input`](https://www.npmjs.com/package/@tastic/input) | Drag-to-aim vector math, desktop key schemes, tilt in the screen's axes |
 | [`@tastic/split-screen`](https://www.npmjs.com/package/@tastic/split-screen) | Two-player loadout zone layout (face-to-face vs side-by-side) |
-| [`@tastic/hud`](https://www.npmjs.com/package/@tastic/hud) | Player setup panels, dropdowns, settings, confirm and update dialogs, stats screen sections, how-to-play guide, Skia web loader |
-| [`@tastic/sprites`](https://www.npmjs.com/package/@tastic/sprites) | Skia board shapes, hockey rink visuals (score wedges, goal-door flash, zone lines), gravity-well swirl |
+| [`@tastic/hud`](https://www.npmjs.com/package/@tastic/hud) | Player setup panels, dropdowns, settings, stats screen sections, how-to-play guide |
+| [`@tastic/sprites`](https://www.npmjs.com/package/@tastic/sprites) | Skia board shapes, gravity-well swirl |
 | [`@tastic/profile`](https://www.npmjs.com/package/@tastic/profile) | Player profiles, pickers, roster screen, per-profile extensions, shared App Group sync |
 | [`@tastic/achievements`](https://www.npmjs.com/package/@tastic/achievements) | Tiered achievement catalogs, streak tracking, Redux-backed persistence |
 | [`@tastic/edge-guard`](https://www.npmjs.com/package/@tastic/edge-guard) | Optional guard against iOS edge system gestures during play |
-| [`@rific/core`](https://www.npmjs.com/package/@rific/core) | Redux settings slice factory, safe back navigation, Keep Awake |
-| [`@rific/auto-paper`](https://www.npmjs.com/package/@rific/auto-paper) | React Native Paper theming from seed colors, light/dark appearance |
+| [`@rific/core`](https://www.npmjs.com/package/@rific/core) | Redux settings slice factory, safe back navigation, Keep Awake, settled window sizing for the web canvas |
+| [`@rific/auto-paper`](https://www.npmjs.com/package/@rific/auto-paper) | React Native Paper theming from seed colors, light/dark appearance, and a shade of each player's color that reads as text |
+| [`@rific/dialogs`](https://www.npmjs.com/package/@rific/dialogs) | The quit and pause dialogs, and the card, header and buttons the result cards are built from |
 | [`@rific/feedback-press`](https://www.npmjs.com/package/@rific/feedback-press) | Buttons with haptic and sound feedback, vibration, game sounds |
+| [`@rific/skia`](https://www.npmjs.com/package/@rific/skia) | Loads CanvasKit on the web before a board draws |
+| [`@rific/review-prompt`](https://www.npmjs.com/package/@rific/review-prompt) | Asks for a store rating after a few wins |
 | [`@rific/toaster`](https://www.npmjs.com/package/@rific/toaster) | Toast notifications (achievement unlocks, update errors) |
 | [`@rific/splash-gate`](https://www.npmjs.com/package/@rific/splash-gate) | Keeps the splash screen up until the theme, fonts, and profiles are ready |
 | [`@rific/updater`](https://www.npmjs.com/package/@rific/updater) | OTA update checks |
 | [`@rific/focus-chain`](https://www.npmjs.com/package/@rific/focus-chain) | Peer dependency of `@tastic/profile` for form focus |
 | [`@rific/gestures`](https://www.npmjs.com/package/@rific/gestures) | Peer dependency of `@tastic/profile` and `@rific/toaster` |
+| [`@rific/scroll-view`](https://www.npmjs.com/package/@rific/scroll-view) | Peer dependency of `@rific/dialogs` and the `@tastic` screens, for their scrolling pages |
 
 ## Getting started
 

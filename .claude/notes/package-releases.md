@@ -89,3 +89,12 @@ Jay, through the fleet session: every package on its latest so he can release Pu
 - **The splash goes after 10 s whatever happens,** with a warning naming what it was waiting for.
 - **Native:** the iOS fingerprint moved (`6f3ee1fd` to `3bf19a68`), Android's didn't (`8c8a3f80`). No build had the old one, so the next build of both is still the one to make.
 - **Checked:** lint, types and tests pass (1,067). On the web: Air Hockey's setup page. Not on a device.
+
+## The 2026-12-31 package round
+
+Every `@rific` and `@tastic` package at its newest (`@tastic/shell` 0.51.1, hud 0.58.0, sprites 0.6.0, physics 0.4.0, input 0.7.0, `@rific/auto-paper` 0.21.1, feedback-press 0.16.3) and every other dependency at its latest. Still held back: what the SDK pins, TypeScript 7, ESLint 10 and Babel 8. What moved here:
+
+- **New dependencies:** `@rific/dialogs` (the cards and dialogs, out of hud), `@rific/skia` (`lazySkia`, so `src/shared/lazySkia.tsx` is gone) and `@rific/scroll-view` (a peer of both the dialogs and the shell). JavaScript only.
+- **Tilt** (`tiltToScreenAxes`, `edgeDip`, `trackInterfaceOrientation`) is `@tastic/input`'s, and the settled window size is `@rific/core`'s. Both were `@tastic/core`'s.
+- **The hockey code came home:** `hockeys-shared.md`, "The rink's markings came home".
+- **Player colors:** `loadout-and-settings.md`, "A pale color reads as text".

@@ -109,6 +109,14 @@ Notes: `notes/loadout-and-settings.md`.
 - **Colors:** a color pick belongs to the profile, not the seat, and is for this pack only.
 - Settings on a play screen pass no `showProfile`.
 
+### Player colors
+
+Notes: `notes/loadout-and-settings.md`, "A pale color reads as text".
+
+- **Text takes the theme's shade, fills take the color as picked** (`usePlayerColors()` in `src/shared/playerColors.ts`: `text`, `fill` and `onFill`). Words, scores and arrows on a card use `text`; a paddle, a disc, a crease, a board's lines and a button use `fill`, with `onFill` for what's written on it. Jay turned down a "mustard" yellow, so never fill anything with `text` or `colors.primary`.
+- **Keep `seatTheme` beside `paletteTone` in `src/pack.ts`.** Without it the shell reads the seats' colors back from the theme and saves the darker shade as the player's pick. `playerColors.test.tsx` covers both.
+- `PackProviders` (`src/providers.tsx`) gives every dialog's main button player 1's color as picked.
+
 ## How to Play
 
 Notes: `notes/how-to-play.md`. In code it's `guide`, never "onboarding".
@@ -127,7 +135,7 @@ Notes: `notes/match-screen.md`.
 - **Leaving the app pauses the match until a player taps Resume** (`useBackgroundPause`), Control Center and call banners included. Everything timed (physics, serves, face-offs, the CPU, the shot clock) must follow `paused`, and a CPU caught mid-windup is cancelled so it plans again.
 - **The chips** are the shell's `MatchChips`: top corners for one person, on the line between the players face to face, the page's corners and always up at a computer. A game passes only `playing`, `faceToFace` and, off-center boards, `centerLineY`. **`playing` must leave time to back out** (Jay): false until the puck actually moves (Air Hockey's `puckInPlay`) or the serve goes.
 - **Dialogs are always upright.** Never pass a dialog a `rotation`: only a board turns.
-- **Cards and dialogs over a match** are hud's (`OverlayCard`, `OverlayBackdrop`, `useOverlayCardColors()`, `DialogHeader`), through `src/shared/MatchOverlays.tsx` and `SeatResultCards.tsx`. Never hand-roll a card, a scrim or its colors. The primary button is filled, the other outlined, side by side.
+- **Cards and dialogs over a match** are `@rific/dialogs`' (`OverlayCard`, `OverlayBackdrop`, `useOverlayCardColors()`, `DialogHeader`), through `src/shared/MatchOverlays.tsx` and `SeatResultCards.tsx`. Never hand-roll a card, a scrim or its colors. The primary button is filled, the other outlined, side by side.
 - **2 Player's Game Over is one card per seat,** in that player's half, facing them. Quit acts at once; Play Again waits for both players (Jay).
 - **Unlocks are toasts, never lines on a card.** In 2 Player each seat's stack sits in that player's half, turned to face them (`SeatToasters`), at the same spots as the result cards.
 - **The hockeys' sounds, haptics and results go through `src/shared/useMatchFeedback.ts`:** the bounce, the goal (only when a score goes up, or Play Again cheers), the fanfare, the recorded match, the unlocks.
@@ -160,7 +168,7 @@ Notes: `notes/hockeys-shared.md`. Jay: "shared code and chrome". Look in `src/sh
 
 - `ice.ts`: puck friction and the mid-slide speeds, one set for all three. `flick.ts`, `FlickAnchor.tsx` and `turnGlow.ts`: one flick and one turn halo. `matchTiming.ts`: one goal pause. Also `CoinFlip.tsx`, `GoalCelebration.tsx`, `cpuPlanner.ts`, `hockeyStats.ts`, `matchStats.tsx`, `rink/Mallet.tsx`.
 - Each game re-exports these from its own constants under its own names.
-- **Only a board may import `CoinFlip` or `RinkMarkings`.** They load Skia, and a play screen that imports them breaks the web. Timings live in their own files (`coinFlipTiming.ts`).
+- **Only a board may import `CoinFlip`, `RinkMarkings` or the markings it's drawn from** (`FaceoffCircle`, `GoalDoorFlash`, `ScoreWedges`, `ZoneLine`, the app's own since 2026-12-31). They load Skia, and a play screen that imports them breaks the web. Timings live in their own files (`coinFlipTiming.ts`).
 - **Still per game on purpose:** Box Hockey's face-off circles, dividers, gravity wells and aiming; each game's How to Play art; Disc Hockey's own-goal and flick achievements; Box Hockey's and the paddle games' stats engines.
 - Every speed, friction and size constant is a first guess to tune by feel, and is Jay's call.
 
@@ -206,7 +214,7 @@ Notes: `notes/paddles-and-breaker.md`. Both are `createPaddleGame` in `src/share
 - **The serve waits for every human's finger** (`serveHeld`), except at a computer or with Tilt Control.
 - **Breaker serves from a paddle:** player 1 first, then whoever lost the ball. Paddles serves from the middle.
 - **Bricks** are wide and thin, sized off the court's width across, and a resize lays the field out again, keeping what's broken.
-- **Tilt steers by how far the right edge dips** (core's `edgeDip`), never by `gamma`, which jumps when the phone is held upright. **A finger down has the paddle to itself,** and tilt recalibrates from where it lifted. `TiltInputLayer` is the app's only `DeviceMotion` listener.
+- **Tilt steers by how far the right edge dips** (`@tastic/input`'s `edgeDip`), never by `gamma`, which jumps when the phone is held upright. **A finger down has the paddle to itself,** and tilt recalibrates from where it lifted. `TiltInputLayer` is the app's only `DeviceMotion` listener.
 - Pass `computeBoardLayout` the play screen's own `desktopBoard`: a turned court's width is the screen's height.
 
 ## Motion and performance
@@ -220,7 +228,7 @@ Notes: `notes/motion-and-performance.md`. Measured on Jay's LG Stylo 6 with the 
 - **Every board draws on `src/shared/BoardCanvas.tsx`** (opaque on Android unless the board is turned).
 - **The CPU plans in slices** (`planInSlices`) on `createTurnTimers()`, never a plain `setTimeout(0)`, which waits a frame on Android. `planAIShot` is for tests and the screenshot seed.
 - **Gestures never hand `scheduleOnRN` (or `runOnJS`) the component's own callback:** it leaks the whole screen. Use `useWorkletCallback(fn)` for a key and `scheduleOnRN(callWorkletCallback, key, ...)`.
-- **Import `BoardHost`, never `Board`.** On the web the host loads the board only once CanvasKit is ready (`lazySkia`).
+- **Import `BoardHost`, never `Board`.** On the web the host loads the board only once CanvasKit is ready (`@rific/skia`'s `lazySkia`).
 - `HeroTitle` stops while `active` is false: on Android, a hidden animation costs every frame of a match.
 - Test performance on a Release build, with over-the-air updates off, or a relaunch runs the published update.
 
@@ -284,14 +292,14 @@ Every section title this file had before 2026-12-29, by the file in `.claude/not
 - **`box-hockey.md`:** Triple Tap tip-off; Stick control; Rink and Gravity physics
 - **`disc-hockey.md`:** Disc Hockey; Disc Hockey on the LG Stylo 6
 - **`fleet-audits.md`:** Bug fixes; Fleet-wide drift audit round 2; Fleet-wide drift audit round 3; Fleet package extraction round 2; Audit fixes and `@tastic/profile` 0.12
-- **`hockeys-shared.md`:** Slicker ice, sooner steals, the coin's invite and one flick look; The hockeys share their code
+- **`hockeys-shared.md`:** Slicker ice, sooner steals, the coin's invite and one flick look; The hockeys share their code; The rink's markings came home
 - **`how-to-play.md`:** How-to-play guide; How to Play over the board
 - **`icon-and-stores.md`:** Icons and splash; App Store; Release prep; Portrait screen optional on Google Play
-- **`loadout-and-settings.md`:** Settings and Lock Orientation; The seat button; Titled dials, and the speed dials split; Seat buttons name their seats; Settings as a list with one person, dials in 2 Player
+- **`loadout-and-settings.md`:** Settings and Lock Orientation; The seat button; Titled dials, and the speed dials split; Seat buttons name their seats; Settings as a list with one person, dials in 2 Player; A pale color reads as text
 - **`match-screen.md`:** Background pause and stale seat profiles; Achievement toasts; Overlay cards and Blur; In-game back/settings on desktop web; Keep Awake; Unlock toasts; 2 Player Game Over, a card per seat; Result card buttons side by side; In-match chips: the shell's MatchChips; Dialogs are upright; Time to back out before play starts; Back mid-match
 - **`motion-and-performance.md`:** Skia on web; Gesture callbacks leaked the game screen; Smooth puck on slower phones; Android performance on the LG Stylo 6
 - **`pack-structure.md`:** Overview as it stood; Pack structure; Architecture; Saved data (in Pack structure); Seat 1 and seat 2 (in Pack structure); Loadouts follow the player (in Pack structure); Where the old paths went (in Pack structure)
-- **`package-releases.md`:** `@tastic/profile` 0.14 and the scroll fade; Dependencies for 2.0.0; The 2026-11-17 `@tastic` releases; The 2026-11-20 `@tastic` releases: Edit Profile and Settings' Profile row; Shell 0.26 and the rest; Shell 0.30 and the rest; Shell 0.31; On the 2026-12-13 package releases; Shell 0.45.1; Shell 0.46.0
+- **`package-releases.md`:** `@tastic/profile` 0.14 and the scroll fade; Dependencies for 2.0.0; The 2026-11-17 `@tastic` releases; The 2026-11-20 `@tastic` releases: Edit Profile and Settings' Profile row; Shell 0.26 and the rest; Shell 0.30 and the rest; Shell 0.31; On the 2026-12-13 package releases; Shell 0.45.1; Shell 0.46.0; The 2026-12-31 package round
 - **`paddles-and-breaker.md`:** Paddle labels and chips on screen; Paddles' speed ramp and scores; Breaker's bricks, serve and far wall; Tilt steering held upright; Breaker's paddle: tilt, the serve and tilt's rate
 - **`project-and-tooling.md`:** Commands; Commits; Tooling; Testing; CI; Expo SDK 58; Web dev server memory; Metro cache key
 - **`release-reviews.md`:** Before 2.1.1; Release review since 2.2.0

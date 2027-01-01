@@ -38,17 +38,15 @@ Limits: title 30, subtitle 30, promotional text 170 (editable any time without r
 
 The description says "over 130 achievements", a floor rather than the exact count (175 today: Box Hockey 33, Air Hockey 33, Paddles 33, Breaker 39, Disc Hockey 37), so an over-the-air update can add more without a new store version (Jay, 2026-12-01); the 08-stats caption says the same. It also names Box Hockey's three tip-offs, three boards, Rink and four shot styles, the CPU's three levels and Tilt Control. Recheck those when a catalog or an option changes.
 
-**What's New for the next version** (in `store.config.json`, 551 characters). It covers everything since 2.0.0, the version live on the App Store on 2026-12-14 (2.1.0 and 2.2.0 never went live there), so it keeps 2.2.0's lines under the new ones:
+**What's New for 2.5.0** (in `store.config.json`, 315 characters). It covers everything since 2.3.0, the version live in the stores on 2026-12-31 (2.4.0 never went there). What only shows at a computer (the keys, the walls, the bigger scores) isn't in it:
 
-> • New game: Disc Hockey. Three discs a side, one flick a turn
-> • Air Hockey's paddles slide on when you let go, as on a real table
-> • Slicker ice, and Slap shot lets you jump in sooner
-> • One Players button for who's playing: people or the CPU
-> • Tilt Control no longer fights your finger for the paddle
-> • Smoother play and quicker starts, most of all on older phones
-> • A fairer face-off: the puck leaves the center spot cleanly
-> • How to Play opens over the board the first time you play each game
-> • Favorite a player to keep them at the top of every list
+> • Settings has its own full page
+> • Pale player colors, like yellow, are easy to read in light mode
+> • In 2 Player games, Play Again waits for both of you
+> • The puck can't get stuck in a paddle
+> • Achievements show at the top, clear of the action
+> • Quieter button sounds
+> • Deleting a player takes their stats with them
 
 ## Screenshots (uploaded by hand)
 
