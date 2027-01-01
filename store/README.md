@@ -57,7 +57,7 @@ Two sets, the same shots and captions in each, in `store/screenshots/` (gitignor
 
 Check Apple's [screenshot specifications](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) before each release. iPhone Duo (the foldable) gets its own optional slot, required from April 2027 for builds on the iOS 27.1 SDK or later: capture it on a Duo simulator once Xcode has one. The order in the folder is the upload order; the first three are what search results show. The captions are in `store/screenshots.json`.
 
-How they were made: see "Screenshot notes" at the end. Eight shots, the first three what search shows: Box Hockey in play, Home's five games, Air Hockey face to face, Disc Hockey against the CPU, Paddles, Breaker alone, Box Hockey's board picker, and the achievements. Recaptured 2026-12-15 for 2.3.0 (Disc Hockey added): 02-home, 04-dischockey, 07-boards and 08-stats are new on iPhone and iPad; the rest are 2.0.0's, renumbered.
+How they were made: see "Screenshot notes" at the end. Eight shots, the first three what search shows: Box Hockey in play, Home's five games, Air Hockey face to face, Disc Hockey against the CPU, Paddles, Breaker alone, Box Hockey's board picker, and the achievements. Recaptured 2026-12-15 for 2.3.0 (Disc Hockey added): 02-home, 04-dischockey, 07-boards and 08-stats are new on iPhone and iPad; the rest are 2.0.0's, renumbered. 02-home and 07-boards retaken 2026-12-31 for 2.5.0 (no info buttons on Home's cards now, and shorter captions on the setup page).
 
 ## Header and search results art (uploaded by hand, optional, iOS 27+)
 
@@ -117,7 +117,7 @@ The Device ID is the random client ID expo-updates makes at install and sends wi
 
 Made 2026-11-11 for 2.0.0: a Release build on the iPhone 17 Pro Max and iPad Pro 13" (M5) simulators, status bar pinned to 9:41 with full battery, dark appearance. The saved data was written before first launch (sound off, every game's How to Play seen, Sam and Riley's profiles, and three weeks of Box Hockey stats and achievements from 53 matches played out on the app's own physics, CPU planner and face-off knock). The in-play shots (Box Hockey, Air Hockey, Paddles, Breaker) are frames from screen recordings of real play. A compositor puts each capture under its caption in SF Mono Bold on black.
 
-The tools (simulator setup, the slim build, frame picking, the compositor, the art renderer) are in Jay's `app-store-prep` skill; the PuckTastic-specific seeding and art are here in `store/seed/` and `store/creative/`. The simulators are the shared `AppStore iPhone 6.9` and `AppStore iPad 13` (one of each kind for every app, kept between releases); take turns with any other session using them.
+The tools (simulator setup, the slim build, frame picking, the compositor, the art renderer) are in Jay's `app-store-prep` skill; the PuckTastic-specific seeding and art are here in `store/seed/` and `store/creative/`. The simulators are the shared `iPhone` (17 Pro Max) and `iPad` (Pro 13-inch), the same two every app is tested on; take turns with any other session using them.
 
 1. `node store/seed/generate.mjs` (writes `store/seed/seed.json`, gitignored)
 2. Build and install a Release copy on both simulators (the skill's `sim-build.sh` and `sim-setup.sh --app`). `npx expo prebuild -p ios` first if there's no `ios/`, with `LANG=en_US.UTF-8` set or CocoaPods fails on the locale.
