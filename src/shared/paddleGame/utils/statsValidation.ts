@@ -1,3 +1,4 @@
+import { isRecord } from '@rific/core'
 import { DEFAULT_DAY_STREAK, DEFAULT_OUTCOME_RECORD, DEFAULT_WIN_STREAK } from '@tastic/achievements'
 
 import { AiDifficulty, BallSpeedLevel, MatchRecord, PointTotals, ProfileStats, SoloStats, StatsState, TwoPlayerStats, VsCpuStats } from '@/shared/paddleGame/types'
@@ -71,10 +72,6 @@ export const DEFAULT_STATS: StatsState = {
   bySpeed: createDefaultBySpeed(),
   profiles: {},
   firstGameResult: null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
 function isValidMatchRecord(value: unknown): value is MatchRecord {

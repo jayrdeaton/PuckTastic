@@ -1,4 +1,4 @@
-import { trackInterfaceOrientation } from '@tastic/core/interface-orientation'
+import { trackInterfaceOrientation } from '@tastic/input/interface-orientation'
 import { DeviceMotion } from 'expo-sensors'
 import { useEffect, useRef } from 'react'
 import { Platform } from 'react-native'
@@ -40,7 +40,7 @@ export interface TiltInputLayerProps {
 // Two independent effects, mirroring KeyboardInputLayer's own split: one owns the sensor
 // subscription's lifecycle, the other only watches `phase` to flag a recalibration.
 //
-// Steering follows the interface orientation (@tastic/core's trackInterfaceOrientation, on
+// Steering follows the interface orientation (@tastic/input's trackInterfaceOrientation, on
 // expo-screen-orientation), since the OS turns the interface on a tablet. A turn mid-round
 // recalibrates where the paddle is, as a fresh serve does, so the paddle never jumps; steering stays
 // within TILT_MAX_DEG of the serve's hold, well short of what turns the interface. Phones are always

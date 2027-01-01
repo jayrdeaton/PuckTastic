@@ -191,10 +191,8 @@ export default function GameScreen() {
   // their card does, facing the same way.
   const seatSpots = seatResultSpots(rotationDeg, atComputer)
 
-  const { dark, colors: themeColors } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
   const bg = dark ? '#000000' : '#FFFFFF'
-  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
-  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
 
   // A wall bounce, a goal and game over (the fanfare, the match recorded with its goal-door hits, its
@@ -217,7 +215,7 @@ export default function GameScreen() {
 
   // Memoized, as are the dialogs' callbacks, so the chips and dialogs skip the renders play makes (see
   // shared/matchChrome.ts).
-  const scoreLine = useScoreLine(scores, playerColor)
+  const scoreLine = useScoreLine(scores)
   const playAgain = useCallback(() => resetGame(board), [resetGame, board])
   const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
   const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
@@ -260,12 +258,12 @@ export default function GameScreen() {
       {/* Game Over overlay - upright whatever the rink's turn.
           2 Player gets one card per seat instead, each in that player's half and turned to face
           them (SeatResultCards); this single card is Vs CPU's. */}
-      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={rinkCenter} onPlayAgain={playAgain} onQuit={safeBack} />}
+      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} spots={seatSpots} split={rinkCenter} onPlayAgain={playAgain} onQuit={safeBack} />}
 
       {/* 2 Player's unlock toasts, a Toaster per seat in that seat's half, turned to face it (see
       the gameOver effect above); every other toast stays on the app's main Toaster (_layout.tsx). */}
       {aiPlayer === null && <SeatToasters spots={seatSpots} split={rinkCenter} />}
-      {phase === 'gameOver' && aiPlayer !== null && <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={playAgain} onQuit={safeBack} />}
+      {phase === 'gameOver' && aiPlayer !== null && <VsCpuResultCard winner={winner} scoreLine={scoreLine} onPlayAgain={playAgain} onQuit={safeBack} />}
 
       {/* Quit Match? and Paused (src/shared/MatchOverlays.tsx), always upright. */}
       <MatchDialogs scoreLine={scoreLine} confirmVisible={confirmVisible} onQuit={quitMatch} onCancel={cancelBack} paused={backgroundPaused} onResume={resume} />

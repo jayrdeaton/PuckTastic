@@ -1,10 +1,10 @@
 import { Circle, Group, Line, Path, Rect, Skia, SkPath, vec } from '@shopify/react-native-skia'
-import { computeGoalWedges } from '@tastic/physics'
 import { CelebrationRings } from '@tastic/sprites/shapes'
 import { useEffect, useMemo } from 'react'
 import { Easing, interpolateColor, SharedValue, useDerivedValue, useSharedValue, withDelay, withTiming } from 'react-native-reanimated'
 
 import { GOAL_LINE_STROKE_WIDTH } from '@/shared/rink/constants'
+import { computeGoalWedges, WEDGE_GAP_DEG } from '@/shared/rink/goalWedges'
 
 // Box Hockey's goal celebration, every hockey's since 2026-12-05 (Jay: the hockeys' repeated code
 // shared, matching Box Hockey's look and feel; Air Hockey and Disc Hockey had only the rings). On a
@@ -40,9 +40,6 @@ export const PUCK_SCORE_FADE_MS = 300
 export const PUCK_BURST_DURATION_MS = 500
 export const PUCK_BURST_SHARD_COUNT = 8
 export const PUCK_BURST_MAX_DIST_RATIO = 4
-
-// The gap between score wedges, degrees (the shared rink's and Box Hockey's ScoreWedges).
-const WEDGE_GAP_DEG = 5
 
 type GoalEnd = 'top' | 'bottom'
 

@@ -1,8 +1,8 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
-import { callWorkletCallback, useWorkletCallback } from '@rific/core'
+import { callWorkletCallback, useSettledWindowDimensions, useWorkletCallback } from '@rific/core'
 import { useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
-import { useBackgroundPause, useSettledWindowDimensions } from '@tastic/core'
+import { useBackgroundPause } from '@tastic/core'
 import { MONO_FONT, useQuitConfirmation } from '@tastic/hud'
 import { liveplayActions, safeBack, useActiveRound, useAtComputer, useBackBlock, useGuideCovering } from '@tastic/shell'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -29,6 +29,7 @@ import { MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
 import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
 import { GOAL_PAUSE_MS } from '@/shared/matchTiming'
+import { usePlayerColors } from '@/shared/playerColors'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
 import { hasTableShape } from '@/shared/tableShape'
@@ -212,7 +213,7 @@ export default function GameScreen() {
 
   // colors needed here (not just Board.tsx, which derives its own copy) for the web key hints'
   // text color - see FACEOFF_KEY_HINTS rendering below.
-  const { dark, colors: themeColors } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
 
   // High-contrast retro look, matching the home screen: literal black/white by appearance, not
   // auto-paper's own (slightly tinted) background role.
@@ -221,8 +222,7 @@ export default function GameScreen() {
   // Per-player color pair, shared by the Game Over and quit-confirmation overlays below so a
   // given player's number/name reads in their own color everywhere on this screen, not just on
   // the board itself.
-  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
-  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
+  const playerColors = usePlayerColors()
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
 
   // Coin flip's tap-target is live until this flips false - the invite itself (a plain pulsing
@@ -857,18 +857,15 @@ export default function GameScreen() {
             above already work there identically to native). Positioned at the same board-local
             coordinates as the circles themselves (faceoffZoneCenter), inside boardArea for the
             same coordinate-origin reason as the tap zones above. pointerEvents='none' so the
-            label never steals the tap/click underneath. Text color is that player's own
-            onPrimary/onSecondary - auto-paper's MD3 theme already defines these as the
-            intentional contrast pair for primary/secondary (see AutoPaperTheme's colors type),
-            tailored to whatever color the player actually picked in loadout, rather than reaching
-            for a generic contrast-computation helper - a fixed white label would wash out against
-            a light player color like yellow. */}
+            label never steals the tap/click underneath. The text is that player's onFill
+            (shared/playerColors.ts), the color that reads on whatever they picked: a fixed white
+            label would wash out against a light color like yellow. */}
         {atComputer &&
           phase === 'faceoff' &&
           FACEOFF_KEY_HINTS.map((h) => {
             const c = faceoffZoneCenter(board, h.player, h.zoneIndex)
             return (
-              <Text key={`${h.player}-${h.zoneIndex}`} pointerEvents='none' style={[styles.keyHint, { left: c.x - 12, top: c.y - 12, color: h.player === 1 ? themeColors.onPrimary : themeColors.onSecondary, fontFamily: MONO_FONT }]}>
+              <Text key={`${h.player}-${h.zoneIndex}`} pointerEvents='none' style={[styles.keyHint, { left: c.x - 12, top: c.y - 12, color: playerColors.onFill[h.player], fontFamily: MONO_FONT }]}>
                 {h.label}
               </Text>
             )
@@ -876,7 +873,7 @@ export default function GameScreen() {
       </View>
 
       {/* Back + settings chips live in MatchOverlays below, beside its dialogs (see its own comment). */}
-      <MatchOverlays phase={phase} scores={scores} winner={winner} playerColor={playerColor} playerOnColor={playerOnColor} twoPlayer={aiPlayer === null} onResetGame={resetMatch} confirmVisible={confirmVisible} cancelBack={cancelBack} settingsOpen={settingsOpen} onSettingsDismiss={closeSettings} onSettingsOpen={openSettings} board={board} boardAreaMarginTop={boardAreaMarginTop} atComputer={atComputer} onBackPress={requestBack} onQuitMatch={quitMatch} backgroundPaused={backgroundPaused} onResume={resume} />
+      <MatchOverlays phase={phase} scores={scores} winner={winner} twoPlayer={aiPlayer === null} onResetGame={resetMatch} confirmVisible={confirmVisible} cancelBack={cancelBack} settingsOpen={settingsOpen} onSettingsDismiss={closeSettings} onSettingsOpen={openSettings} board={board} boardAreaMarginTop={boardAreaMarginTop} atComputer={atComputer} onBackPress={requestBack} onQuitMatch={quitMatch} backgroundPaused={backgroundPaused} onResume={resume} />
     </View>
   )
 }
@@ -885,8 +882,6 @@ interface MatchOverlaysProps {
   phase: GamePhase
   scores: [number, number]
   winner: Player
-  playerColor: Record<Player, string>
-  playerOnColor: Record<Player, string>
   // 2 Player (no CPU): the Game Over is one card per seat (SeatResultCards), and SeatToasters mounts
   // the two Toasters its unlock toasts go to, each in its seat's half of the screen and turned to
   // face it, both at seatToastSpots' spots for the live hold.
@@ -921,7 +916,7 @@ interface MatchOverlaysProps {
 // grab) skips it: see shared/matchChrome.ts.
 const MatchOverlays = memo(MatchOverlaysView)
 
-function MatchOverlaysView({ phase, scores, winner, playerColor, playerOnColor, twoPlayer, onResetGame, confirmVisible, cancelBack, settingsOpen, onSettingsDismiss, onSettingsOpen, board, boardAreaMarginTop, atComputer, onBackPress, onQuitMatch, backgroundPaused, onResume }: MatchOverlaysProps) {
+function MatchOverlaysView({ phase, scores, winner, twoPlayer, onResetGame, confirmVisible, cancelBack, settingsOpen, onSettingsDismiss, onSettingsOpen, board, boardAreaMarginTop, atComputer, onBackPress, onQuitMatch, backgroundPaused, onResume }: MatchOverlaysProps) {
   // Each seat's half and reading angle, shared by 2 Player's Game Over cards and unlock toasts.
   const seatSpots = seatToastSpots(atComputer)
   // Back and settings are the shell's MatchChips (one rule for every game). Play is on through an
@@ -936,7 +931,7 @@ function MatchOverlaysView({ phase, scores, winner, playerColor, playerOnColor, 
   // not the window's middle, which the top inset puts above it.
   const seatSplit = { x: board.x + board.width / 2, y: centerLineY }
 
-  const scoreLine = useScoreLine(scores, playerColor)
+  const scoreLine = useScoreLine(scores)
 
   return (
     <>
@@ -946,8 +941,8 @@ function MatchOverlaysView({ phase, scores, winner, playerColor, playerOnColor, 
           p1Color/p2Color) rather than a "P1"/"P2"/"CPU" label. Icon stacked above the title (not an inline row), then Quit (outlined) and Play Again
           (filled in the loser's color) side by side on hud's action row, the quit confirmation's own
           button treatment, rather than a one-off layout of its own. */}
-      {phase === 'gameOver' && twoPlayer && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={seatSplit} onPlayAgain={onResetGame} onQuit={safeBack} />}
-      {phase === 'gameOver' && !twoPlayer && <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={onResetGame} onQuit={safeBack} />}
+      {phase === 'gameOver' && twoPlayer && <SeatResultCards winner={winner} scores={scores} spots={seatSpots} split={seatSplit} onPlayAgain={onResetGame} onQuit={safeBack} />}
+      {phase === 'gameOver' && !twoPlayer && <VsCpuResultCard winner={winner} scoreLine={scoreLine} onPlayAgain={onResetGame} onQuit={safeBack} />}
 
       {/* Quit Match? and Paused (src/shared/MatchOverlays.tsx): Paused shows when the app comes back from
           the background mid-match (see useBackgroundPause), play frozen until Resume. */}

@@ -12,6 +12,7 @@ import { CoinFlip } from '@/shared/CoinFlip'
 import { FLICK_ANCHOR_OPACITY, FlickAnchor } from '@/shared/FlickAnchor'
 import { GoalCelebration, usePuckDeparture } from '@/shared/GoalCelebration'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
+import { usePlayerColors } from '@/shared/playerColors'
 import { Mallet } from '@/shared/rink/Mallet'
 import { RinkMarkings } from '@/shared/rink/RinkMarkings'
 import { startTurnPulse, stopTurnPulse, turnGlowColor, turnGlowRadius } from '@/shared/turnGlow'
@@ -57,11 +58,11 @@ const DISC_INDEXES = [0, 1, 2, 3, 4, 5]
 
 function Board({ board, drawn, aim, mover, shotClock, scores, scoreToWin, lastScoredGoal, scoredAt, goalDoorHitCount, lastGoalDoorSide, coinFlipAwaiting, coinFlipPlaying, coinWinner, showWalls }: BoardProps) {
   const { x, y, width, height, puckRadius, discRadius } = board
-  const { colors: themeColors, dark } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
   const wallColor = dark ? '#FFFFFF' : '#000000'
   const lineColor = dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'
   const centerLineColor = dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'
-  const seatColor: Record<Player, string> = { 1: themeColors.primary, 2: themeColors.secondary }
+  const seatColor = usePlayerColors().fill
 
   // The turn cue, Box Hockey's puck glow (src/shared/turnGlow.ts): a halo swelling and easing back
   // under each disc of the side that may flick, running only while somebody may. While a flick is

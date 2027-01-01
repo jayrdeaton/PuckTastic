@@ -9,6 +9,7 @@ import { BoardLayout, GamePhase, GoalSide } from '@/games/airhockey/types'
 import { BoardCanvas } from '@/shared/BoardCanvas'
 import { GoalCelebration, usePuckDeparture } from '@/shared/GoalCelebration'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
+import { usePlayerColors } from '@/shared/playerColors'
 import { Mallet } from '@/shared/rink/Mallet'
 import { RinkMarkings } from '@/shared/rink/RinkMarkings'
 import { startTurnPulse, stopTurnPulse, turnGlowColor, turnGlowRadius } from '@/shared/turnGlow'
@@ -46,7 +47,7 @@ export default memo(Board)
 function Board({ board, drawn, phase, scores, scoreToWin, lastScoredGoal, scoredAt, goalDoorHitCount, lastGoalDoorSide, showWalls, turned }: BoardProps) {
   const { x, y, width, height, puckRadius, paddleRadius } = board
 
-  const { colors: themeColors, dark } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
 
   // Retro-vector palette - same convention as BoxHockey/LightCycles: the board's own structure
   // (walls/goal lines) is a literal black/white-by-appearance neutral, not a themed color, since
@@ -55,8 +56,7 @@ function Board({ board, drawn, phase, scores, scoreToWin, lastScoredGoal, scored
   const wallColor = dark ? '#FFFFFF' : '#000000'
   const lineColor = dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'
   const centerLineColor = dark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.15)'
-  const p1Color = themeColors.primary
-  const p2Color = themeColors.secondary
+  const { 1: p1Color, 2: p2Color } = usePlayerColors().fill
 
   // ─── The waiting puck ──────────────────────────────────────────────────────
   // Box Hockey's idle puck (src/shared/turnGlow.ts, 2026-12-05): while the puck waits to go live (the

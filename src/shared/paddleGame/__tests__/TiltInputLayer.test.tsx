@@ -20,8 +20,8 @@ jest.mock('expo-sensors', () => ({
 // The interface orientation, set by each test.
 let mockOrientation: number = Orientation.PORTRAIT_UP
 const mockRemoveTracker = jest.fn()
-jest.mock('@tastic/core/interface-orientation', () => ({
-  ...jest.requireActual('@tastic/core/interface-orientation'),
+jest.mock('@tastic/input/interface-orientation', () => ({
+  ...jest.requireActual('@tastic/input/interface-orientation'),
   trackInterfaceOrientation: () => ({ current: () => mockOrientation, remove: mockRemoveTracker })
 }))
 

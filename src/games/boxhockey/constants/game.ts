@@ -207,24 +207,6 @@ export const TRIPLE_TAP_CLASH_WINDOW_MS = 250
 // reaction-speed blip.
 export const TRIPLE_TAP_SWIPE_FLASH_DURATION_MS = 450
 
-// Board.tsx's goal-door hit indicator - the invisible one-way door at the goal mouth (rink-on
-// only: lets the puck IN toward the pocket but not back OUT the same way once it's behind the
-// line - see stepPhysics' own "one-way door" comment) sits in the same visual gap the static
-// goal-line <Line>s deliberately leave open between the posts, so a puck bouncing off it needs a
-// flash right there to read as "that gap isn't actually open, that's what you just bounced off
-// of". Two independently-timed layers, both snapping straight to full on impact (no fade-in tween
-// - an impact reads as sudden): GOAL_DOOR_FLASH_COLOR_DECAY_MS is how fast the hot-white peak cools
-// to the goal's own color AND how fast the wide soft glow halo (Board.tsx's own "brighter" pass -
-// a translucent oversized line behind the crisp one, same halo technique as the puck's own idle
-// glow) burns off; GOAL_DOOR_FLASH_OPACITY_DECAY_MS is how slowly the crisp core line, now settled
-// into the goal's own color, lingers before fading to fully invisible - deliberately much longer,
-// per explicit user feedback ("fade a lot slower from primary or secondary to off after the
-// flash") - so the impact itself still reads instant while the afterglow lingers.
-export const GOAL_DOOR_FLASH_COLOR_DECAY_MS = 120
-export const GOAL_DOOR_FLASH_OPACITY_DECAY_MS = 1200
-export const GOAL_DOOR_FLASH_GLOW_WIDTH_RATIO = 4
-export const GOAL_DOOR_FLASH_GLOW_PEAK_OPACITY = 0.55
-
 // The goal celebration's timings live with it in src/shared/GoalCelebration.tsx (every hockey's since
 // 2026-12-05).
 

@@ -47,21 +47,6 @@ export const PADDLE_SIZE_RATIOS: Record<PaddleSizeLevel, number> = {
 // real table's goal.
 export const GOAL_OPEN_FRACTION = 0.3
 
-// Goal door flash (Board.tsx, driven by physics.ts's goalDoorHit/useGameState's goalDoorHitCount)
-// - the invisible one-way door at the goal mouth (open front-to-back, solid back-to-front) flares
-// right there to read as "that gap isn't actually open, that's what you just bounced off of".
-// Ported from BoxHockey unchanged: two independently-timed layers, both snapping straight to full
-// on impact (no fade-in tween - an impact reads as sudden). GOAL_DOOR_FLASH_COLOR_DECAY_MS is how
-// fast the hot-white peak cools to the goal's own color AND how fast the wide soft glow halo
-// (Board.tsx's own oversized-translucent-line-behind-the-crisp-one "brighter" technique, same as
-// the puck's own idle glow) burns off; GOAL_DOOR_FLASH_OPACITY_DECAY_MS is how slowly the crisp
-// core line, now settled into the goal's own color, lingers before fading to fully invisible -
-// deliberately much longer, so the impact itself still reads instant while the afterglow lingers.
-export const GOAL_DOOR_FLASH_COLOR_DECAY_MS = 120
-export const GOAL_DOOR_FLASH_OPACITY_DECAY_MS = 1200
-export const GOAL_DOOR_FLASH_GLOW_WIDTH_RATIO = 4
-export const GOAL_DOOR_FLASH_GLOW_PEAK_OPACITY = 0.55
-
 // width:height of a real air-hockey table (~8ft x 4ft, a roughly 2:1 long:short ratio) - replaces
 // BoxHockey's BOARD_ASPECT_RATIO (a much narrower 3.3:8 box-hockey table). Only used the same way:
 // to fix the board's shape in a wide window (see src/shared/tableShape.ts) - a phone and a portrait

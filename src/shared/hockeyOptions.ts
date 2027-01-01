@@ -30,9 +30,9 @@ export const MID_SLIDE_OPTIONS: MenuOption<MidSlideLevel>[] = [
 // The puck sizes on the shared rink (Air Hockey and Disc Hockey), where a bigger puck means a wider
 // goal mouth (the shared computeRinkLayout).
 export const RINK_PUCK_SIZE_OPTIONS: MenuOption<'small' | 'medium' | 'large'>[] = [
-  { value: 'small', label: 'Small', description: 'Narrower goals, harder to score', icon: 'circle-small' },
+  { value: 'small', label: 'Small', description: 'Tight goals, hard to score', icon: 'circle-small' },
   { value: 'medium', label: 'Medium', description: 'Standard size', icon: 'circle-medium' },
-  { value: 'large', label: 'Large', description: 'Wider goals, easier to score', icon: 'circle-outline' }
+  { value: 'large', label: 'Large', description: 'Wide goals, easy to score', icon: 'circle-outline' }
 ]
 
 // "First to 5", not a bare 5, in every hockey: How to Play's card says the same (First to N Goals

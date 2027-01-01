@@ -38,9 +38,8 @@ describe('useGoodMoment', () => {
 })
 
 describe('what counts', () => {
-  const COLORS = { 1: '#E53935', 2: '#1E88E5' }
   const vsCpu = async (winner: 1 | 2) => {
-    await render(<VsCpuResultCard winner={winner} scoreLine={null} playerColor={COLORS} playerOnColor={COLORS} onPlayAgain={jest.fn()} onQuit={jest.fn()} />)
+    await render(<VsCpuResultCard winner={winner} scoreLine={null} onPlayAgain={jest.fn()} onQuit={jest.fn()} />)
     await wait(5000)
   }
 
@@ -55,7 +54,7 @@ describe('what counts', () => {
   })
 
   it('a 2 Player match, whoever won, once for its two cards', async () => {
-    await render(<SeatResultCards winner={2} scores={[4, 7]} playerColor={COLORS} playerOnColor={COLORS} spots={{ 1: { rotation: 0, zone: 'bottom' }, 2: { rotation: 180, zone: 'top' } }} split={{ x: 200, y: 400 }} onPlayAgain={jest.fn()} onQuit={jest.fn()} />)
+    await render(<SeatResultCards winner={2} scores={[4, 7]} spots={{ 1: { rotation: 0, zone: 'bottom' }, 2: { rotation: 180, zone: 'top' } }} split={{ x: 200, y: 400 }} onPlayAgain={jest.fn()} onQuit={jest.fn()} />)
     await wait(5000)
     expect(goodMoment).toHaveBeenCalledTimes(1)
   })

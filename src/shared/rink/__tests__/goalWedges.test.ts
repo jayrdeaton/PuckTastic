@@ -1,4 +1,4 @@
-import { computeGoalWedges } from '@tastic/physics'
+import { computeGoalWedges } from '@/shared/rink/goalWedges'
 
 describe('computeGoalWedges', () => {
   it('returns exactly `count` wedges', () => {

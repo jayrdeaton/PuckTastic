@@ -9,6 +9,7 @@ import { BoardCanvas } from '@/shared/BoardCanvas'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
 import { BoardLayout, Brick } from '@/shared/paddleGame/types'
 import { sameBrickField } from '@/shared/paddleGame/utils/board'
+import { usePlayerColors } from '@/shared/playerColors'
 
 export interface BoardProps {
   board: BoardLayout
@@ -55,7 +56,7 @@ function BrickRect({ brick, index, broken, color }: { brick: Brick; index: numbe
 
 function Board({ board, drawn, waiting, showWalls, bricks, brokenBricks, soloMode, turned }: BoardProps) {
   const { x, y, width, height, wallThickness, ballRadius, paddleWidth, paddleHeight } = board
-  const { colors: themeColors, dark } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
 
   // Retro-vector palette, same convention as the games this was cloned from: the board's own
   // structure (walls/centerline) is a literal black/white-by-appearance neutral, not a themed
@@ -64,8 +65,7 @@ function Board({ board, drawn, waiting, showWalls, bricks, brokenBricks, soloMod
   const wallColor = dark ? '#FFFFFF' : '#000000'
   const centerLineColor = dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'
   const farLineColor = dark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.4)'
-  const p1Color = themeColors.primary
-  const p2Color = themeColors.secondary
+  const { 1: p1Color, 2: p2Color } = usePlayerColors().fill
 
   // A gentle "not live yet" breathe during the pre-game/post-point pause - plain and static once
   // play is actually live. The whole puck pulses, not just its ring as Air Hockey's does, since a

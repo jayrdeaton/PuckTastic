@@ -1,4 +1,4 @@
-import { ConfirmDialog as HudConfirmDialog } from '@tastic/hud'
+import { ConfirmDialog as HudConfirmDialog } from '@rific/dialogs'
 import { MatchChips as ShellMatchChips, SettingsDialog as ShellSettingsDialog } from '@tastic/shell'
 import { memo } from 'react'
 

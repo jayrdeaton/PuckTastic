@@ -136,9 +136,9 @@ export function run(nowMs) {
 }
 `
 
-// react-native is reached for Platform (utils/board.ts; the physics run on the phone's layout), and for PlayerRankings'
-// StyleSheet and View (below).
-const RN_STUB = "export const Platform = { OS: 'ios', select: (o) => o.ios ?? o.native ?? o.default }; export const StyleSheet = { create: (s) => s }; export const View = () => null"
+// react-native is reached for Platform (utils/board.ts; the physics run on the phone's layout), for PlayerRankings'
+// StyleSheet and View (below), and for the hooks beside isRecord in @rific/core (which the stats' checks use).
+const RN_STUB = "export const Platform = { OS: 'ios', select: (o) => o.ios ?? o.native ?? o.default }; export const StyleSheet = { create: (s) => s }; export const View = () => null; export const BackHandler = {}; export const useWindowDimensions = () => ({ width: 0, height: 0 })"
 // The stats engine imports rankProfiles from src/shared/PlayerRankings.tsx, a component file, so the bundle reaches its
 // UI packages (and their JSX, fonts and images) though nothing here draws. They load as an inert CommonJS stand-in, so
 // the named imports resolve and nothing runs: StyleSheet.create hands its styles back, anything else is a no-op.

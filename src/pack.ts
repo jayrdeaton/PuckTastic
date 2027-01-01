@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { getThirdColor, readableTone } from '@rific/auto-paper'
 import { createPackStore, type GameDefinition, type PackDefinition } from '@tastic/shell'
 
 import { release } from '@/constants/release'
@@ -10,6 +11,7 @@ import { paddles } from '@/games/paddles'
 import { titleType } from '@/hero/fonts'
 import { HeroTitle } from '@/hero/HeroTitle'
 import { createBoxHockey1Import } from '@/importBoxHockey1'
+import { PackProviders } from '@/providers'
 
 // PuckTastic: the pack's identity and its games, in Home's order. Box Hockey first: it's the star,
 // and the game BoxHockey 1.0 shipped as. The App Store record, bundle id, EAS project and URL scheme
@@ -27,6 +29,14 @@ export const pack: PackDefinition = {
   homePlayerPicker: false,
   // BoxHockey's red (player 1) and blue (player 2), the sticks in Jay's icon art.
   seatColors: { 1: '#f44336', 2: '#2196f3' },
+  // The theme's colors are its text and icons too, so a pale one (a yellow player) comes darker in light mode, and a deep one
+  // lighter in dark mode. What's filled with a player's color is drawn as they picked it: src/shared/playerColors.ts, and
+  // PackProviders for the dialogs' buttons.
+  paletteTone: readableTone,
+  // The shell's usual theme from the seats' colors, said here so it reads the seats' colors from where they're saved. Without
+  // it they'd come back from the theme, and a player's yellow would be saved as the theme's brown.
+  seatTheme: ({ 1: primary, 2: secondary }) => ({ color: { primary, secondary, tertiary: getThirdColor(primary, secondary) }, harmony: 'split-complementary' }),
+  Provider: PackProviders,
   // No appearance or fontFamily: the theme follows the system's appearance, and Paper keeps its own font.
   // The wordmark stacked over a goal line in the players' colors, with a puck bouncing on it.
   HeroTitle,

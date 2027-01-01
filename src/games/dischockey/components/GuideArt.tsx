@@ -1,14 +1,17 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { StyleSheet, View } from 'react-native'
 
+import { usePlayerColors } from '@/shared/playerColors'
+
 // Disc Hockey's own How to Play art (plain Views, nothing to load over the board): player 1's side in
 // its triangle, the goalie in the crease and two forwards ahead, in their seat's color, with the puck
 // at center ice. Rings breathe around the side that may flick in the game; here they're drawn still.
 export function GuideFormationArt() {
   const { colors } = useAutoPaperTheme()
+  const { fill } = usePlayerColors()
   const disc = (left: number, top: number, goalie = false) => (
-    <View style={[styles.cue, { borderColor: colors.primary, left: left - CUE / 2, top: top - CUE / 2 }]}>
-      <View style={[styles.disc, { backgroundColor: colors.primary }]}>
+    <View style={[styles.cue, { borderColor: fill[1], left: left - CUE / 2, top: top - CUE / 2 }]}>
+      <View style={[styles.disc, { backgroundColor: fill[1] }]}>
         <View style={styles.knob} />
         {goalie && <View style={styles.goalieRing} />}
       </View>
@@ -17,7 +20,7 @@ export function GuideFormationArt() {
   return (
     <View accessible accessibilityLabel='Three discs in a triangle in front of a goal, and the puck' style={styles.stage}>
       <View style={[styles.goalLine, { backgroundColor: colors.onSurface }]} />
-      <View style={[styles.crease, { backgroundColor: colors.primary }]} />
+      <View style={[styles.crease, { backgroundColor: fill[1] }]} />
       <View style={styles.puck} />
       {disc(WIDTH / 2 - 44, 58)}
       {disc(WIDTH / 2 + 44, 58)}

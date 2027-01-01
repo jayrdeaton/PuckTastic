@@ -1,12 +1,15 @@
 import { Group, Line, Path, RoundedRect, Skia, vec } from '@shopify/react-native-skia'
-import { computeGoalWedges } from '@tastic/physics'
-import { FaceoffCircle, GoalDoorFlash, ScoreWedges, ZoneLine } from '@tastic/sprites/hockey'
 import { GoalPost, ObstacleRect } from '@tastic/sprites/shapes'
 import { useMemo } from 'react'
 
 import { GOAL_LINE_STROKE_WIDTH } from './constants'
+import { FaceoffCircle } from './FaceoffCircle'
 import { faceoffZoneCenters, faceoffZoneRadius } from './geometry'
+import { GoalDoorFlash } from './GoalDoorFlash'
+import { computeGoalWedges } from './goalWedges'
+import { ScoreWedges } from './ScoreWedges'
 import type { GoalSide, RinkLayout, RinkPlayer } from './types'
+import { ZoneLine } from './ZoneLine'
 
 // The parts every hockey's markings share (Box Hockey's own board draws these too since 2026-12-05,
 // between its own face-off circles and walls; Jay: the hockeys' repeated code shared). Each takes
@@ -54,8 +57,8 @@ const ZONE_LINE_FRACTION = 0.72
 export function ZoneLines({ x, y, width, height, p1Color, p2Color }: { x: number; y: number; width: number; height: number; p1Color: string; p2Color: string }) {
   return (
     <>
-      <ZoneLine x={x} width={width} y={y + height - (height / 2) * ZONE_LINE_FRACTION} color={p1Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
-      <ZoneLine x={x} width={width} y={y + (height / 2) * ZONE_LINE_FRACTION} color={p2Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} />
+      <ZoneLine x={x} width={width} y={y + height - (height / 2) * ZONE_LINE_FRACTION} color={p1Color} />
+      <ZoneLine x={x} width={width} y={y + (height / 2) * ZONE_LINE_FRACTION} color={p2Color} />
     </>
   )
 }
@@ -100,7 +103,7 @@ export function GoalLines({ x, y, width, height, goalLeft, goalRight, cornerRadi
 
       {/* The one-way door's flash, in the gap the goal lines leave: the only cue that the gap isn't
           open from behind. Rink only: with no pocket there's no door. */}
-      {!pocketless && <GoalDoorFlash leftX={goalLeft} rightX={goalRight} topY={y} bottomY={y + height} topColor={p2Color} bottomColor={p1Color} strokeWidth={GOAL_LINE_STROKE_WIDTH} hitCount={goalDoorHitCount} hitSide={lastGoalDoorSide} />}
+      {!pocketless && <GoalDoorFlash leftX={goalLeft} rightX={goalRight} topY={y} bottomY={y + height} topColor={p2Color} bottomColor={p1Color} hitCount={goalDoorHitCount} hitSide={lastGoalDoorSide} />}
 
       {/* Walls around a table that doesn't fill the window (see hasTableShape). With Rink, the whole
           outline the puck bounces off: the sides, the rounded corners and the back wall behind each

@@ -66,12 +66,12 @@ describe('the boards', () => {
   it('are the only files that load the shared Skia drawings, which the web has only once a board has loaded CanvasKit', () => {
     // A play screen took the coin flip's timing from the file that draws it, and the web build's Disc
     // Hockey loadout threw "Cannot read properties of undefined (reading 'XYWHRect')" (2026-12-03).
-    const drawings = /from '@\/shared\/(CoinFlip|rink\/RinkMarkings)'/
+    const drawings = /from '[^']*\/(CoinFlip|FaceoffCircle|GoalDoorFlash|RinkMarkings|ScoreWedges|ZoneLine)'/
     const importers = sourceFiles(SRC)
       .filter((file) => drawings.test(readFileSync(file, 'utf8')))
       .map((file) => relative(SRC, file))
       .sort()
-    expect(importers).toEqual(['games/airhockey/components/Board.tsx', 'games/boxhockey/components/Board.tsx', 'games/dischockey/components/Board.tsx'])
+    expect(importers).toEqual(['games/airhockey/components/Board.tsx', 'games/boxhockey/components/Board.tsx', 'games/dischockey/components/Board.tsx', 'shared/rink/RinkMarkings.tsx'])
   })
 
   // The chips and Settings from shared/matchChrome, and since 2026-12-05 Quit Match?, Paused and the vs

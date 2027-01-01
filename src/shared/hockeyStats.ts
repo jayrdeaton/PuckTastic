@@ -1,3 +1,4 @@
+import { isRecord } from '@rific/core'
 import { type AchievementDefinition, type AchievementTier, applyDayPlayed, applyResult, applyResultToBucket, applyWinStreak, type DayStreakState, DEFAULT_DAY_STREAK, DEFAULT_OUTCOME_RECORD, DEFAULT_WIN_STREAK, type OutcomeRecord, resultFor, type RoundResult, type WinStreakState } from '@tastic/achievements'
 import type { Profile } from '@tastic/profile'
 
@@ -77,10 +78,6 @@ export function createHockeyStats<TCounters extends object>(counters: TCounters)
 
 // ─── Validation ─────────────────────────────────────────────────────────────
 // Pure, so a game's statsValidation.ts stays testable without the store's AsyncStorage.
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value)
-}
 
 function isValidOutcomeRecord(value: unknown): value is OutcomeRecord {
   if (!isRecord(value)) return false

@@ -13,7 +13,7 @@ import { AI_DIFFICULTY_OPTIONS, FRICTION_OPTIONS, pickRandom, RINK_OPTION, RINK_
 // applyPaddleCollision in utils/physics.ts), so its size is a real defense/precision knob, not just
 // cosmetic. Same size-tier option shape as RINK_PUCK_SIZE_OPTIONS above.
 const PADDLE_SIZE_OPTIONS: MenuOption<PaddleSizeLevel>[] = [
-  { value: 'small', label: 'Small', description: 'Smaller mallet, more precision', icon: 'circle-small' },
+  { value: 'small', label: 'Small', description: 'Smaller mallet, more precise', icon: 'circle-small' },
   { value: 'medium', label: 'Medium', description: 'Standard size', icon: 'circle-medium' },
   { value: 'large', label: 'Large', description: 'Bigger mallet, easier defense', icon: 'circle-outline' }
 ]

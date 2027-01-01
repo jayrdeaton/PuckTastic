@@ -1,11 +1,12 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
 import { StyleSheet, View } from 'react-native'
 
+import { usePlayerColors } from '@/shared/playerColors'
+
 // The rink's scoreboard for the how-to-play cards, Air Hockey's and Disc Hockey's (moved out of Air
 // Hockey's GuideArt, 2026-12-03). The generic art (SwipeHint, DirectionKeysHint, SeatDiagram,
 // SeatDevicesHint) lives in @tastic/hud/guide. Plain Views: no Skia, so it costs nothing to mount over the
-// Home screen. Its color comes from the live theme (primary = P1), so it always matches the color
-// player 1 has actually picked.
+// Home screen. Its color is player 1's as they picked it, as on the rink.
 
 const CREASE_RADIUS = 52
 const ARC_THICKNESS = 6
@@ -28,6 +29,7 @@ interface GuideScoreArcsProps {
 // straight rounded bar: close enough to read as the same picture without Skia.
 export function GuideScoreArcs({ count, filled }: GuideScoreArcsProps) {
   const { colors } = useAutoPaperTheme()
+  const { fill } = usePlayerColors()
   const cx = STAGE_WIDTH / 2
   const sweep = Math.PI / count
 
@@ -48,10 +50,10 @@ export function GuideScoreArcs({ count, filled }: GuideScoreArcsProps) {
 
   return (
     <View accessible accessibilityLabel={`${filled} of ${count} score arcs lit in front of a goal`} style={styles.scoreStage}>
-      <View style={[styles.crease, { backgroundColor: colors.primary }]} />
+      <View style={[styles.crease, { backgroundColor: fill[1] }]} />
       <View style={[styles.goalLine, { backgroundColor: colors.onSurface }]} />
       {segments.map((s) => (
-        <View key={s.key} style={[styles.arc, !s.lit && styles.arcUnlit, { left: s.left, top: s.top, width: s.width, transform: [{ rotate: s.rotate }], backgroundColor: s.lit ? colors.primary : colors.onSurface }]} />
+        <View key={s.key} style={[styles.arc, !s.lit && styles.arcUnlit, { left: s.left, top: s.top, width: s.width, transform: [{ rotate: s.rotate }], backgroundColor: s.lit ? fill[1] : colors.onSurface }]} />
       ))}
     </View>
   )

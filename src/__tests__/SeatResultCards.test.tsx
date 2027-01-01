@@ -3,8 +3,6 @@ import { Dimensions } from 'react-native'
 
 import { SeatResultCards } from '@/shared/SeatResultCards'
 
-const COLORS = { 1: '#E53935', 2: '#1E88E5' }
-const ON_COLORS = { 1: '#FFFFFF', 2: '#FFFFFF' }
 const FACE_TO_FACE = { 1: { rotation: 0, zone: 'bottom' }, 2: { rotation: 180, zone: 'top' } } as const
 const { height: H, width: W } = Dimensions.get('window')
 // The board's center, below the window's middle, as a board inside the safe area has it.
@@ -19,7 +17,7 @@ const cardRotation = (seat: 1 | 2) => {
 }
 const zoneStyle = (seat: 1 | 2) => Object.assign({}, ...[screen.getByTestId(`seat-result-${seat}`).props.style].flat(Infinity).filter(Boolean))
 
-// The nearest view laying its children out in a row: hud's action row, for a card's buttons.
+// The nearest view laying its children out in a row: the dialogs' action row, for a card's buttons.
 const rowOf = (el: { parent: unknown }) => {
   let node = el.parent as { parent: unknown; props?: { style?: unknown } } | null
   while (node && Object.assign({}, ...[node.props?.style].flat(Infinity).filter(Boolean)).flexDirection !== 'row') node = node.parent as typeof node
@@ -29,7 +27,7 @@ const rowOf = (el: { parent: unknown }) => {
 const renderCards = (props: Partial<Parameters<typeof SeatResultCards>[0]> = {}) => {
   const onPlayAgain = jest.fn()
   const onQuit = jest.fn()
-  return render(<SeatResultCards winner={1} scores={[7, 4]} playerColor={COLORS} playerOnColor={ON_COLORS} spots={FACE_TO_FACE} split={SPLIT} onPlayAgain={onPlayAgain} onQuit={onQuit} {...props} />).then(() => ({ onPlayAgain, onQuit }))
+  return render(<SeatResultCards winner={1} scores={[7, 4]} spots={FACE_TO_FACE} split={SPLIT} onPlayAgain={onPlayAgain} onQuit={onQuit} {...props} />).then(() => ({ onPlayAgain, onQuit }))
 }
 
 describe('SeatResultCards', () => {
@@ -60,7 +58,7 @@ describe('SeatResultCards', () => {
     expect(zoneStyle(2)).toMatchObject({ height: H, left: W / 2 - 20, top: 0, width: W / 2 + 20 })
   })
 
-  it("puts each card's Quit and Play Again side by side on hud's action row, Quit first", async () => {
+  it("puts each card's Quit and Play Again side by side on the dialogs' action row, Quit first", async () => {
     await renderCards()
     for (const seat of [1, 2] as const) {
       const card = within(screen.getByTestId(`seat-result-${seat}`))

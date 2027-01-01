@@ -10,7 +10,7 @@ import type { AiDifficulty, BallSpeedLevel, ControlScheme, PaddleSizeLevel, Sett
 import { tiltControlActiveFor } from '@/shared/paddleGame/utils/gameMode'
 
 const PADDLE_SIZE_OPTIONS: MenuOption<PaddleSizeLevel>[] = [
-  { value: 'small', label: 'Small', description: 'Shorter paddle, more precision', icon: 'circle-small' },
+  { value: 'small', label: 'Small', description: 'Shorter paddle, more precise', icon: 'circle-small' },
   { value: 'medium', label: 'Medium', description: 'Standard size', icon: 'circle-medium' },
   { value: 'large', label: 'Large', description: 'Taller paddle, easier defense', icon: 'circle-outline' }
 ]

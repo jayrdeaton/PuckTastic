@@ -13,7 +13,7 @@ import { AI_DIFFICULTY_OPTIONS, FRICTION_OPTIONS, MID_SLIDE_OPTIONS, pickRandom,
 const BOARD_VARIANT_DESCRIPTIONS: Record<BoardVariant, string> = {
   classic: 'Off-center holes',
   gauntlet: 'Three alternating walls',
-  gravity: 'Classic walls + corner pushes'
+  gravity: 'Corners push the puck'
 }
 const BOARD_VARIANT_OPTIONS: MenuOption<BoardVariant>[] = (['classic', 'gauntlet', 'gravity'] as BoardVariant[]).map((value) => ({ value, label: BOARD_VARIANT_LABELS[value], description: BOARD_VARIANT_DESCRIPTIONS[value] }))
 
@@ -26,15 +26,15 @@ const PUCK_SIZE_OPTIONS: MenuOption<PuckSizeLevel>[] = [
 const SHOT_PREVIEW_LENGTH_OPTIONS: MenuOption<ShotPreviewLength>[] = [
   { value: 'off', label: 'Off', description: 'No trajectory preview', icon: 'eye-off-outline' },
   { value: 'short', label: 'Short', description: 'Just the aim direction', icon: 'ray-start' },
-  { value: 'medium', label: 'Medium', description: 'Occasionally reveals a bank', icon: 'ray-start-end' },
+  { value: 'medium', label: 'Medium', description: 'Shows some bank shots', icon: 'ray-start-end' },
   { value: 'long', label: 'Long', description: 'Shows most bank shots', icon: 'ray-start-arrow' }
 ]
 
 const CONTROL_SCHEME_OPTIONS: MenuOption<ControlScheme>[] = [
-  { value: 'flick', label: 'Flick', description: 'Swipe fast: power comes from speed', icon: 'gesture-swipe' },
+  { value: 'flick', label: 'Flick', description: 'Faster swipes hit harder', icon: 'gesture-swipe' },
   { value: 'stick', label: 'Stick', description: 'Swing into the puck to hit it', icon: 'hockey-sticks' },
   { value: 'pull', label: 'Pull', description: 'Drag back, release to fire', icon: 'arrow-collapse' },
-  { value: 'push', label: 'Push', description: 'Drag toward your shot, release to fire', icon: 'arrow-expand' }
+  { value: 'push', label: 'Push', description: 'Drag ahead, release to fire', icon: 'arrow-expand' }
 ]
 
 const ALL_TIPOFF_MODE_OPTIONS: MenuOption<TipoffMode>[] = [

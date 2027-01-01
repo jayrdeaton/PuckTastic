@@ -1,4 +1,4 @@
-import { edgeDip, tiltToScreenAxes } from '@tastic/core/interface-orientation'
+import { edgeDip, tiltToScreenAxes } from '@tastic/input/interface-orientation'
 import type { Orientation } from 'expo-screen-orientation'
 
 import { TILT_DEAD_ZONE_DEG, TILT_MAX_DEG } from '@/shared/paddleGame/constants/game'
@@ -34,7 +34,7 @@ export function calibrateTiltBaseline(beta: number, gamma: number, paddleY: numb
 
 // AXIS MAPPING, in two turns. First the tilt delta, in the device's own frame (the right edge's dip
 // for its X axis, beta for its Y), is turned into the screen's axes by the interface orientation
-// (@tastic/core's tiltToScreenAxes): the OS turns the interface on a tablet, so "toward the screen's
+// (@tastic/input's tiltToScreenAxes): the OS turns the interface on a tablet, so "toward the screen's
 // right" isn't always the device's X axis. Then the court's own drawn turn picks the screen axis the
 // paddle travels along, by symmetry with TouchInputLayer's screenToLocalY: an unturned court (a wide
 // window) maps local Y onto screen Y, a court turned -90 (a tall window) maps local Y onto screen X,
@@ -45,7 +45,7 @@ function travelDeltaDeg(deltaBetaDeg: number, deltaDipDeg: number, orientation: 
 }
 
 // beta/gamma: the CURRENT DeviceMotionMeasurement.rotation reading (radians - see RAD_TO_DEG's own
-// doc above). Steering reads the right edge's dip (@tastic/core's edgeDip) in place of gamma: both
+// doc above). Steering reads the right edge's dip (@tastic/input's edgeDip) in place of gamma: both
 // platforms report gamma as an Euler roll, so a phone held upright to play swung it tens of degrees on
 // a hand's tremor, and once the phone tipped past vertical it jumped by 180. A calibration caught there
 // left every later reading 100 degrees or more away, pinning the paddle at one end however the phone

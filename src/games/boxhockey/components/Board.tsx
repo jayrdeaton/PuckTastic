@@ -15,6 +15,7 @@ import { CoinFlip } from '@/shared/CoinFlip'
 import { FlickAnchor } from '@/shared/FlickAnchor'
 import { GoalCelebration, usePuckDeparture } from '@/shared/GoalCelebration'
 import { useDrawnPoint } from '@/shared/motion/useMotionReducer'
+import { usePlayerColors } from '@/shared/playerColors'
 import { GoalEnds, GoalLines, ZoneLines } from '@/shared/rink/RinkMarkings'
 import { startTurnPulse, stopTurnPulse, turnGlowColor, turnGlowRadius } from '@/shared/turnGlow'
 
@@ -296,7 +297,7 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
   const topBleed = board.behindGoalDepth === 0 ? puckRadius * 2.5 : 0
   const topBleedStyle = { top: -topBleed }
 
-  const { colors: themeColors, dark } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
 
   // Retro-vector palette: the board's structure (walls/obstacles) is the same literal
   // black/white-by-appearance foreground used elsewhere (index.tsx, game.tsx) rather than a themed
@@ -309,8 +310,7 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
   const lineColor = dark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.25)'
   const glowColor = turnGlowColor(dark)
 
-  const p1Color = themeColors.primary
-  const p2Color = themeColors.secondary
+  const { 1: p1Color, 2: p2Color } = usePlayerColors().fill
   // The shooting player's accent color - drives the ring (idle only), the real/phantom stick,
   // and the chevron trajectory. No longer the puck's own fill (see the black-fill puck below) or
   // theme/contrast-derived (the puck's ring is a literal white/player-color pair, even in light
@@ -923,9 +923,9 @@ function Board({ board, puck, drawn, aim, phase, currentPlayer, aimingPlayer, is
             the player's own color, not a full-saturation fill) the instant this is the live
             target. Keeping the ring/dot constant is what makes the background read as a state
             change rather than a different decoration replacing it.
-            NOT swapped to @tastic/sprites/hockey FaceoffCircle: that component bundles its ring+dot
-            as one shape under a single external opacity control, always at full opacity internally.
-            This app's own ring and dot genuinely need INDEPENDENT opacity - the dot renders below at
+            NOT the shared rink's FaceoffCircle (src/shared/rink/FaceoffCircle.tsx): that one draws its
+            ring+dot as one shape, always at full opacity.
+            This game's ring and dot genuinely need INDEPENDENT opacity - the dot renders below at
             a flat, constant full opacity always, while the ring (readyRingOpacity/isReady just below)
             is almost never at full opacity outside the brief ready-check window (it rests at 0.3, not
             1, the rest of the game - see p1ReadyRingOpacity/p2ReadyRingOpacity above). Forcing this

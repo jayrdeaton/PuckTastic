@@ -28,6 +28,7 @@ import { flickVelocity } from '@/shared/flick'
 import { MatchChips, SettingsDialog } from '@/shared/matchChrome'
 import { matchHasProgress } from '@/shared/matchHasProgress'
 import { MatchDialogs, useScoreLine, VsCpuResultCard } from '@/shared/MatchOverlays'
+import { usePlayerColors } from '@/shared/playerColors'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
 import { hasTableShape } from '@/shared/tableShape'
@@ -178,12 +179,11 @@ export default function GameScreen() {
   // 2 Player's halves (its Game Over cards and unlock toasts) meet at center ice, not the window's middle.
   const seatSplit = { x: board.centerX, y: board.centerY }
 
-  const { dark, colors: themeColors } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
   const bg = dark ? '#000000' : '#FFFFFF'
-  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
-  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
+  const playerColors = usePlayerColors()
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
-  const scoreLine = useScoreLine(scores, playerColor)
+  const scoreLine = useScoreLine(scores)
   const openSettings = useCallback(() => setSettingsOpen(true), [setSettingsOpen])
   const closeSettings = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   const playAgain = useCallback(() => {
@@ -208,15 +208,15 @@ export default function GameScreen() {
 
       {ownGoalSide !== null && (
         <View pointerEvents='none' style={[styles.ownGoal, ownGoalSide === 'top' ? { top: board.y + board.goalWidth * 0.6 } : { top: board.y + board.height - board.goalWidth * 0.6 - 40 }]}>
-          <Text variant='titleLarge' style={[styles.ownGoalText, { color: playerColor[ownGoalSide === 'top' ? 1 : 2], fontFamily: MONO_FONT }, faceToFace && ownGoalSide === 'top' && styles.turned]}>
+          <Text variant='titleLarge' style={[styles.ownGoalText, { color: playerColors.text[ownGoalSide === 'top' ? 1 : 2], fontFamily: MONO_FONT }, faceToFace && ownGoalSide === 'top' && styles.turned]}>
             Own Goal
           </Text>
         </View>
       )}
 
-      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={seatSplit} onPlayAgain={playAgain} onQuit={safeBack} />}
+      {phase === 'gameOver' && aiPlayer === null && <SeatResultCards winner={winner} scores={scores} spots={seatSpots} split={seatSplit} onPlayAgain={playAgain} onQuit={safeBack} />}
       {aiPlayer === null && <SeatToasters spots={seatSpots} split={seatSplit} />}
-      {phase === 'gameOver' && aiPlayer !== null && <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={playAgain} onQuit={safeBack} />}
+      {phase === 'gameOver' && aiPlayer !== null && <VsCpuResultCard winner={winner} scoreLine={scoreLine} onPlayAgain={playAgain} onQuit={safeBack} />}
 
       <MatchDialogs scoreLine={scoreLine} confirmVisible={confirmVisible} onQuit={quitMatch} onCancel={cancelBack} paused={backgroundPaused} onResume={resume} />
 

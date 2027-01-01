@@ -6,12 +6,13 @@ import { Icon, Text } from 'react-native-paper'
 
 import { CONTROL_SCHEME_SIGN } from '@/games/boxhockey/constants/game'
 import type { ControlScheme } from '@/games/boxhockey/types'
+import { usePlayerColors } from '@/shared/playerColors'
 
 // BoxHockey-specific illustrations for the how-to-play cards (see constants/guideSteps.tsx). The
 // generic SwipeHint lives in @tastic/hud/guide; these only make sense for this game. Plain Views and
-// react-native-paper Icons: no Skia, so they cost nothing to mount over the Home screen. Seat colors
-// come from the live theme (primary = P1, secondary = P2, the same pair Board.tsx draws with), so the
-// pictures always match the colors the players have actually picked. Player 1 is always drawn at the
+// react-native-paper Icons: no Skia, so they cost nothing to mount over the Home screen. What's
+// filled is in the players' colors as picked, as Board.tsx draws them; arrows and lettering on the card in
+// the theme's shade of them, which reads there (shared/playerColors.ts). Player 1 is always drawn at the
 // bottom, attacking upward, exactly as on the real board (see faceoffZoneCenters in utils/board.ts).
 
 // The real puck's look: a flat black disc with a ring in the color of whoever shoots next (see
@@ -26,17 +27,17 @@ function Puck({ ringColor }: { ringColor: string }) {
 // the drag the same way as the shot. Touch gets the shared animated SwipeHint; desktop gets a mouse
 // instead, since a desktop player shoots by dragging the mouse, never by swiping.
 export function GuideShotArt({ scheme, touch }: { scheme: ControlScheme; touch: boolean }) {
-  const { colors } = useAutoPaperTheme()
+  const { fill, text } = usePlayerColors()
   const drag = CONTROL_SCHEME_SIGN[scheme] < 0 ? 'down' : 'up'
   const gesture = scheme === 'stick' ? 'Swing' : touch && scheme === 'flick' ? 'Swipe' : 'Drag'
 
   return (
     <View accessible accessibilityLabel={`${gesture} ${drag} and the puck flies up`} style={styles.shotRow}>
       <View style={styles.shotPuck}>
-        <Icon source='arrow-up-bold' size={28} color={colors.primary} />
-        <Puck ringColor={colors.primary} />
+        <Icon source='arrow-up-bold' size={28} color={text[1]} />
+        <Puck ringColor={fill[1]} />
       </View>
-      {touch ? <SwipeHint direction={drag} length={56} /> : <Icon source={drag === 'up' ? 'mouse-move-up' : 'mouse-move-down'} size={56} color={colors.primary} />}
+      {touch ? <SwipeHint direction={drag} length={56} /> : <Icon source={drag === 'up' ? 'mouse-move-up' : 'mouse-move-down'} size={56} color={text[1]} />}
     </View>
   )
 }
@@ -47,19 +48,20 @@ export function GuideShotArt({ scheme, touch }: { scheme: ControlScheme; touch: 
 // color: their turn) aimed up the ice at the other player's goal.
 export function GuideGoalArt() {
   const { colors } = useAutoPaperTheme()
+  const { fill, text } = usePlayerColors()
 
   return (
     <View accessible accessibilityLabel='A puck at the bottom of the rink, aimed at the other player’s goal at the top' style={[styles.rink, { borderColor: colors.outline }]}>
-      <View style={[styles.goal, styles.goalTop, { backgroundColor: colors.secondary }]} />
-      <View style={[styles.goal, styles.goalBottom, { backgroundColor: colors.primary }]} />
+      <View style={[styles.goal, styles.goalTop, { backgroundColor: fill[2] }]} />
+      <View style={[styles.goal, styles.goalBottom, { backgroundColor: fill[1] }]} />
       <View style={styles.divider}>
         <View style={[styles.dividerSegment, styles.dividerEnd, { backgroundColor: colors.outline }]} />
         <View style={[styles.dividerSegment, styles.dividerMiddle, { backgroundColor: colors.outline }]} />
         <View style={[styles.dividerSegment, styles.dividerEnd, { backgroundColor: colors.outline }]} />
       </View>
       <View style={styles.rinkPuck}>
-        <Icon source='arrow-up' size={18} color={colors.primary} />
-        <Puck ringColor={colors.primary} />
+        <Icon source='arrow-up' size={18} color={text[1]} />
+        <Puck ringColor={fill[1]} />
       </View>
     </View>
   )
@@ -68,6 +70,8 @@ export function GuideGoalArt() {
 interface FaceoffCircleProps {
   color: string
   onColor: string
+  // For a label on the card itself, in a circle that isn't lit.
+  textColor: string
   lit: boolean
   label?: string
 }
@@ -75,11 +79,11 @@ interface FaceoffCircleProps {
 // One face-off dot as Board.tsx draws it: a thin ring in the seat's color with a dot in the middle,
 // filled with that color once it's the live target. On desktop the key that presses it sits on top,
 // the same way game.tsx's own key hints do.
-function FaceoffCircle({ color, onColor, lit, label }: FaceoffCircleProps) {
+function FaceoffCircle({ color, onColor, textColor, lit, label }: FaceoffCircleProps) {
   return (
     <View style={[styles.faceoffCircle, { borderColor: color }]}>
       {lit && <View style={[StyleSheet.absoluteFill, styles.faceoffLitFill, { backgroundColor: color }]} />}
-      {label !== undefined ? <Text style={[styles.faceoffKey, { color: lit ? onColor : color, fontFamily: MONO_FONT }]}>{label}</Text> : <View style={[styles.faceoffDot, { backgroundColor: lit ? onColor : color }]} />}
+      {label !== undefined ? <Text style={[styles.faceoffKey, { color: lit ? onColor : textColor, fontFamily: MONO_FONT }]}>{label}</Text> : <View style={[styles.faceoffDot, { backgroundColor: lit ? onColor : color }]} />}
     </View>
   )
 }
@@ -91,20 +95,21 @@ function FaceoffCircle({ color, onColor, lit, label }: FaceoffCircleProps) {
 // faceoffZoneCenters).
 export function GuideFaceoffArt({ keys }: { keys: boolean }) {
   const { colors } = useAutoPaperTheme()
+  const { fill, onFill, text } = usePlayerColors()
   const label = keys ? 'Player 1 uses A and D, player 2 uses the left and right arrows' : 'Player 1 plays the bottom half, player 2 the top half'
 
   return (
     <View accessible accessibilityLabel={label} style={[styles.device, { borderColor: colors.onSurface }]}>
       <View style={styles.half}>
-        <View style={[StyleSheet.absoluteFill, styles.halfTint, { backgroundColor: colors.secondary }]} />
-        <FaceoffCircle color={colors.secondary} onColor={colors.onSecondary} lit label={keys ? '←' : undefined} />
-        <FaceoffCircle color={colors.secondary} onColor={colors.onSecondary} lit={false} label={keys ? '→' : undefined} />
+        <View style={[StyleSheet.absoluteFill, styles.halfTint, { backgroundColor: fill[2] }]} />
+        <FaceoffCircle color={fill[2]} onColor={onFill[2]} textColor={text[2]} lit label={keys ? '←' : undefined} />
+        <FaceoffCircle color={fill[2]} onColor={onFill[2]} textColor={text[2]} lit={false} label={keys ? '→' : undefined} />
       </View>
       <View style={[styles.halfDivider, { backgroundColor: colors.onSurface }]} />
       <View style={styles.half}>
-        <View style={[StyleSheet.absoluteFill, styles.halfTint, { backgroundColor: colors.primary }]} />
-        <FaceoffCircle color={colors.primary} onColor={colors.onPrimary} lit={false} label={keys ? 'A' : undefined} />
-        <FaceoffCircle color={colors.primary} onColor={colors.onPrimary} lit label={keys ? 'D' : undefined} />
+        <View style={[StyleSheet.absoluteFill, styles.halfTint, { backgroundColor: fill[1] }]} />
+        <FaceoffCircle color={fill[1]} onColor={onFill[1]} textColor={text[1]} lit={false} label={keys ? 'A' : undefined} />
+        <FaceoffCircle color={fill[1]} onColor={onFill[1]} textColor={text[1]} lit label={keys ? 'D' : undefined} />
       </View>
     </View>
   )
@@ -113,11 +118,11 @@ export function GuideFaceoffArt({ keys }: { keys: boolean }) {
 // "Tap Together, Then Swipe": three taps, then a swipe (touch only: the Triple Tap tip-off is hidden on web,
 // see loadout.tsx's TIPOFF_MODE_OPTIONS).
 export function GuideTripleTapArt() {
-  const { colors } = useAutoPaperTheme()
+  const { text } = usePlayerColors()
 
   return (
     <View accessible accessibilityLabel='Tap three times, then swipe' style={styles.shotRow}>
-      <Icon source='gesture-double-tap' size={48} color={colors.primary} />
+      <Icon source='gesture-double-tap' size={48} color={text[1]} />
       <SwipeHint direction='up' length={48} />
     </View>
   )

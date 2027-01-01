@@ -1,9 +1,10 @@
 import { useAutoPaperTheme } from '@rific/auto-paper'
+import { overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors } from '@rific/dialogs'
 import { Button, useVibration } from '@rific/feedback-press'
 import { useToast } from '@rific/toaster'
 import { broadcastDeviceUnlocks } from '@tastic/achievements'
 import { rotateInsets, useBackgroundPause, useOrientationState } from '@tastic/core'
-import { MONO_FONT, overlayActionStyles, OverlayBackdrop, OverlayCard, useOverlayCardColors, useQuitConfirmation } from '@tastic/hud'
+import { MONO_FONT, useQuitConfirmation } from '@tastic/hud'
 import { ProfileChip } from '@tastic/profile'
 import { humanSeatsFor, liveplayActions, safeBack, SEAT_TOAST_STACKS, useActiveRound, useAtComputer, useBackBlock, useGuideCovering, useProfiles, useUnlockToasts } from '@tastic/shell'
 import { needsSharedNeutralZone } from '@tastic/split-screen'
@@ -30,6 +31,7 @@ import { Player, Settings } from '@/shared/paddleGame/types'
 import { computeBoardLayout, scoreLabelSize } from '@/shared/paddleGame/utils/board'
 import { tiltControlActiveFor } from '@/shared/paddleGame/utils/gameMode'
 import { seatResultSpots } from '@/shared/paddleGame/utils/seatResultSpots'
+import { usePlayerColors } from '@/shared/playerColors'
 import { useGoodMoment } from '@/shared/reviewPrompt'
 import { SeatResultCards } from '@/shared/SeatResultCards'
 import { SeatToasters } from '@/shared/SeatToasters'
@@ -238,16 +240,15 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
   // their card does, facing the same way.
   const seatSpots = seatResultSpots(rotation, atComputer)
 
-  const { dark, colors: themeColors } = useAutoPaperTheme()
+  const { dark } = useAutoPaperTheme()
   const bg = dark ? '#000000' : '#FFFFFF'
-  // The Game Over card and the dialogs' score lines sit on @tastic/hud's OverlayCard, so their text
+  // The Game Over card and the dialogs' score lines sit on @rific/dialogs' OverlayCard, so their text
   // takes its theme colors rather than this screen's literal black/white.
   // Quit's outlined label is cardFg, the card's own text color, not Paper's default (the theme's
   // primary), so neither seat's card shows another seat's color (Jay, 2026-10-20).
   const { fg: cardFg, fgMuted } = useOverlayCardColors()
 
-  const playerColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.primary, 2: themeColors.secondary }), [themeColors.primary, themeColors.secondary])
-  const playerOnColor: Record<Player, string> = useMemo(() => ({ 1: themeColors.onPrimary, 2: themeColors.onSecondary }), [themeColors.onPrimary, themeColors.onSecondary])
+  const playerColors = usePlayerColors()
   const winner: Player = scores[0] >= scoreToWin ? 1 : 2
 
   // Neither AirHockey nor BoxHockey renders a bare ProfileChip directly - both only ever consume it
@@ -392,7 +393,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
 
   // Memoized, as are the dialogs' callbacks, so the chips and dialogs skip the renders play makes (see
   // shared/matchChrome.ts).
-  const scoreLine = useScoreLine(scores, playerColor)
+  const scoreLine = useScoreLine(scores)
   const progressMessage = useMemo(
     () =>
       isSolo ? (
@@ -459,12 +460,12 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
       {!isSolo && (
         <>
           <View pointerEvents='none' style={[styles.floatingChip, styles.scoreSlot, scoreSlot, { left: p1ScorePos.x - score.halfWidth, top: p1ScorePos.y - score.halfHeight }]}>
-            <Text variant='titleMedium' style={[scoreText, { color: playerColor[1], fontFamily: MONO_FONT }]}>
+            <Text variant='titleMedium' style={[scoreText, { color: playerColors.text[1], fontFamily: MONO_FONT }]}>
               {scores[0]}
             </Text>
           </View>
           <View pointerEvents='none' style={[styles.floatingChip, styles.scoreSlot, scoreSlot, { left: p2ScorePos.x - score.halfWidth, top: p2ScorePos.y - score.halfHeight }, p2ScoreStyle]}>
-            <Text variant='titleMedium' style={[scoreText, { color: playerColor[2], fontFamily: MONO_FONT }]}>
+            <Text variant='titleMedium' style={[scoreText, { color: playerColors.text[2], fontFamily: MONO_FONT }]}>
               {scores[1]}
             </Text>
           </View>
@@ -474,7 +475,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
       {/* Game Over overlay - solo has no opponent, so it gets its own branch entirely: lives > 0
           means every brick was cleared (a win), lives <= 0 means the player ran out (see
           useGameState's TICK case) - there's no "loser" to speak of, so Play Again just uses
-          playerColor[1] rather than the loser's color the Vs CPU card below uses. Both cards put Quit
+          player 1's color rather than the loser's color the Vs CPU card below uses. Both cards put Quit
           (outlined) and Play Again side by side on hud's action row, as ConfirmDialog does.
           2 Player gets one card per seat, each in that player's half and turned to face them
           (SeatResultCards); Vs CPU keeps the single card. */}
@@ -482,37 +483,37 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
         (isSolo ? (
           <OverlayBackdrop style={styles.resultBackdrop}>
             <OverlayCard style={styles.resultCard}>
-              <Icon source={lives > 0 ? 'trophy' : 'heart-broken'} size={64} color={playerColor[1]} />
-              <Text variant='headlineLarge' style={[styles.overlayTitle, { color: playerColor[1], fontFamily: MONO_FONT }]}>
+              <Icon source={lives > 0 ? 'trophy' : 'heart-broken'} size={64} color={playerColors.text[1]} />
+              <Text variant='headlineLarge' style={[styles.overlayTitle, { color: playerColors.text[1], fontFamily: MONO_FONT }]}>
                 {lives > 0 ? 'Cleared!' : 'Out of Lives'}
               </Text>
               <Text variant='bodyLarge' style={[styles.overlayScore, { color: fgMuted, fontFamily: MONO_FONT }]}>
                 {bricks.filter((b) => b.destroyed).length} / {bricks.length} bricks
               </Text>
-              {/* hud's action row, as in ConfirmDialog: Quit (outlined) on the left, Play Again (filled) on the right, side by side (Jay, 2026-10-20). */}
+              {/* The dialogs' action row, as in ConfirmDialog: Quit (outlined) on the left, Play Again (filled) on the right, side by side (Jay, 2026-10-20). */}
               <View style={overlayActionStyles.actions}>
                 <Button mode='outlined' onPress={safeBack} style={overlayActionStyles.actionButton} textColor={cardFg}>
                   Quit
                 </Button>
-                <Button mode='contained' onPress={() => resetGame(board)} style={overlayActionStyles.actionButton} buttonColor={playerColor[1]} textColor={playerOnColor[1]}>
+                <Button mode='contained' onPress={() => resetGame(board)} style={overlayActionStyles.actionButton} buttonColor={playerColors.fill[1]} textColor={playerColors.onFill[1]}>
                   Play Again
                 </Button>
               </View>
             </OverlayCard>
           </OverlayBackdrop>
         ) : aiPlayer === null ? (
-          <SeatResultCards winner={winner} scores={scores} playerColor={playerColor} playerOnColor={playerOnColor} spots={seatSpots} split={courtCenter} onPlayAgain={() => resetGame(board)} onQuit={safeBack} />
+          <SeatResultCards winner={winner} scores={scores} spots={seatSpots} split={courtCenter} onPlayAgain={() => resetGame(board)} onQuit={safeBack} />
         ) : (
-          <VsCpuResultCard winner={winner} scoreLine={scoreLine} playerColor={playerColor} playerOnColor={playerOnColor} onPlayAgain={() => resetGame(board)} onQuit={safeBack}>
+          <VsCpuResultCard winner={winner} scoreLine={scoreLine} onPlayAgain={() => resetGame(board)} onQuit={safeBack}>
             {winnerProfile ? (
               <View style={styles.winnerRow}>
                 <ProfileChip profile={winnerProfile} />
-                <Text variant='titleMedium' style={{ color: playerColor[winner], fontFamily: MONO_FONT }}>
+                <Text variant='titleMedium' style={{ color: playerColors.text[winner], fontFamily: MONO_FONT }}>
                   {winnerProfile.name}
                 </Text>
               </View>
             ) : (
-              <Text variant='titleMedium' style={{ color: playerColor[winner], fontFamily: MONO_FONT }}>
+              <Text variant='titleMedium' style={{ color: playerColors.text[winner], fontFamily: MONO_FONT }}>
                 {winner === 1 ? 'P1' : 'P2'}
               </Text>
             )}
@@ -528,7 +529,7 @@ export function PaddlePlayScreen({ game, defaults, hasBricks, recordMatchOutcome
       the gameOver effect above); every other toast stays on the app's main Toaster (_layout.tsx). */}
       {!isSolo && aiPlayer === null && <SeatToasters spots={seatSpots} split={courtCenter} />}
 
-      {/* Quit confirmation - shared @tastic/hud dialog; accepts its primary accent + default font
+      {/* Quit confirmation - shared @rific/dialogs dialog; accepts its primary accent + default font
           in place of this dialog's previous secondary-accent Quit button and MONO_FONT styling
           (a deliberate trade-off for convergence onto the shared component). Upright, like every
           dialog since the OS turns the interface: never handed the court's own quarter turn (it was

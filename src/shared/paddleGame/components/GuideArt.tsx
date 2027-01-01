@@ -3,6 +3,8 @@ import { type DirectionKeyLabels, DirectionKeysHint } from '@tastic/hud/guide'
 import { StyleSheet, View } from 'react-native'
 import { Icon } from 'react-native-paper'
 
+import { usePlayerColors } from '@/shared/playerColors'
+
 // The paddle games' illustrations for the how-to-play cards (see constants/guideSteps.tsx). The shared
 // art in @tastic/hud/guide is used wherever it fits: DirectionKeysHint (axis='vertical') for the key
 // caps inside GuideUpDownKeys, and SeatDevicesHint for the desktop two-player card (used directly in
@@ -13,8 +15,8 @@ import { Icon } from 'react-native-paper'
 // face-to-face match comes from how the phone is held, see game.tsx's rotation, so a label saying
 // which half is whose could be wrong; GuideSplitPhone below avoids the same claim by drawing both
 // halves in one neutral color). Plain Views and paper Icons only: no Skia, so they cost nothing to
-// mount over the Home screen. Seat colors come from the live theme (primary = P1, secondary = P2),
-// so they always match the colors the players have picked.
+// mount over the Home screen. What's filled is in the players' colors as picked; arrows
+// and outlines in the theme's shade of them, which reads on the card (shared/playerColors.ts).
 
 const PADDLE_THICKNESS = 6
 
@@ -23,21 +25,21 @@ const PADDLE_THICKNESS = 6
 // of the screen and moves side to side; see game.tsx's rotation). The dotted line is the point: the
 // paddle goes where the finger is, it doesn't need touching.
 export function GuidePaddleDrag() {
-  const { colors } = useAutoPaperTheme()
+  const { fill, text } = usePlayerColors()
 
   return (
     <View accessible accessibilityLabel='A finger dragging sideways, with the paddle lined up beneath it' style={styles.dragStage}>
       <View style={styles.fingerRow}>
-        <Icon source='chevron-left' size={24} color={colors.primary} />
-        <View style={[styles.finger, { borderColor: colors.primary }]} />
-        <Icon source='chevron-right' size={24} color={colors.primary} />
+        <Icon source='chevron-left' size={24} color={text[1]} />
+        <View style={[styles.finger, { borderColor: text[1] }]} />
+        <Icon source='chevron-right' size={24} color={text[1]} />
       </View>
       <View style={styles.guideLine}>
         {Array.from({ length: 4 }, (_, i) => (
-          <View key={i} style={[styles.guideDot, { backgroundColor: colors.primary }]} />
+          <View key={i} style={[styles.guideDot, { backgroundColor: fill[1] }]} />
         ))}
       </View>
-      <View style={[styles.paddleAcross, { backgroundColor: colors.primary }]} />
+      <View style={[styles.paddleAcross, { backgroundColor: fill[1] }]} />
     </View>
   )
 }
@@ -50,11 +52,11 @@ export type UpDownKeyLabels = Pick<DirectionKeyLabels, 'up' | 'down'>
 // `labels` is omitted, i.e. the arrow keys themselves). A wide desktop window plays the court
 // unrotated, paddles at the left and right edges moving up and down.
 export function GuideUpDownKeys({ labels }: { labels?: UpDownKeyLabels }) {
-  const { colors } = useAutoPaperTheme()
+  const { fill } = usePlayerColors()
 
   return (
     <View style={styles.desktopRow}>
-      <View style={[styles.paddleUpright, { backgroundColor: colors.primary }]} />
+      <View style={[styles.paddleUpright, { backgroundColor: fill[1] }]} />
       <DirectionKeysHint axis='vertical' labels={labels} />
     </View>
   )
@@ -63,12 +65,12 @@ export function GuideUpDownKeys({ labels }: { labels?: UpDownKeyLabels }) {
 // The desktop counterpart to GuidePaddleDrag for a seat left on 'mouse': TouchInputLayer's own
 // drag input, driven by the pointer instead of a finger.
 export function GuideMouseDrag() {
-  const { colors } = useAutoPaperTheme()
+  const { fill, text } = usePlayerColors()
 
   return (
     <View accessible accessibilityLabel='A mouse moving up and down, beside a paddle' style={styles.desktopRow}>
-      <View style={[styles.paddleUpright, { backgroundColor: colors.primary }]} />
-      <Icon source='mouse-move-vertical' size={56} color={colors.primary} />
+      <View style={[styles.paddleUpright, { backgroundColor: fill[1] }]} />
+      <Icon source='mouse-move-vertical' size={56} color={text[1]} />
     </View>
   )
 }
@@ -77,12 +79,13 @@ export function GuideMouseDrag() {
 // the court's own native shape (wide, a paddle at each end), not rotated for any particular hold.
 export function GuideScorePoint() {
   const { colors } = useAutoPaperTheme()
+  const { fill } = usePlayerColors()
 
   return (
     <View accessible accessibilityLabel="The puck getting past the other player's paddle" style={[styles.court, { borderColor: colors.onSurface }]}>
       <View style={[styles.centerLine, { backgroundColor: colors.onSurface }]} />
-      <View style={[styles.courtPaddle, styles.courtPaddleLeft, { backgroundColor: colors.primary }]} />
-      <View style={[styles.courtPaddle, styles.courtPaddleRight, { backgroundColor: colors.secondary }]} />
+      <View style={[styles.courtPaddle, styles.courtPaddleLeft, { backgroundColor: fill[1] }]} />
+      <View style={[styles.courtPaddle, styles.courtPaddleRight, { backgroundColor: fill[2] }]} />
       {TRAIL.map(([left, top], i) => (
         <View key={i} style={[styles.trailDot, { left, top, backgroundColor: colors.onSurface, opacity: 0.25 + (0.5 * i) / (TRAIL.length - 1) }]} />
       ))}
@@ -96,6 +99,7 @@ export function GuideScorePoint() {
 // paddles. One brick in the nearest row is already broken, and the puck is on its way to the gap.
 export function GuideBrickField({ alone = false }: { alone?: boolean }) {
   const { colors } = useAutoPaperTheme()
+  const { fill } = usePlayerColors()
   const rows = alone ? 6 : 3
   const margin = alone ? 0 : 8
   const slotAcross = (COURT_INNER_HEIGHT - margin * 2) / BRICKS_PER_ROW
@@ -106,8 +110,8 @@ export function GuideBrickField({ alone = false }: { alone?: boolean }) {
 
   return (
     <View accessible accessibilityLabel={label} style={[styles.court, { borderColor: colors.onSurface }]}>
-      <View style={[styles.courtPaddle, styles.courtPaddleLeft, { backgroundColor: colors.primary }]} />
-      {alone ? <View style={[styles.farWall, { backgroundColor: colors.onSurface }]} /> : <View style={[styles.courtPaddle, styles.courtPaddleRight, { backgroundColor: colors.secondary }]} />}
+      <View style={[styles.courtPaddle, styles.courtPaddleLeft, { backgroundColor: fill[1] }]} />
+      {alone ? <View style={[styles.farWall, { backgroundColor: colors.onSurface }]} /> : <View style={[styles.courtPaddle, styles.courtPaddleRight, { backgroundColor: fill[2] }]} />}
       {Array.from({ length: rows }, (_, row) => Array.from({ length: BRICKS_PER_ROW }, (__, i) => (row === 0 && i === BROKEN_BRICK ? null : <View key={`${row}-${i}`} style={[styles.brick, { left: near + row * BRICK_SLOT_DEPTH + 1, top: margin + i * slotAcross + 1, width: BRICK_SLOT_DEPTH - 2, height: slotAcross - 2, backgroundColor: colors.onSurface }]} />)))}
       <View style={[styles.puck, { left: near - 28, top: margin + (BROKEN_BRICK + 0.5) * slotAcross - 6 }]} />
     </View>

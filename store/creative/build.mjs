@@ -33,7 +33,7 @@ const FONT = '/System/Library/Fonts/SFNSMono.ttf'
 const ENTRY = `
 export { computeBoardLayout, faceoffZoneCenters, faceoffZoneRadius } from '@/games/boxhockey/utils/board'
 export { stepPhysics } from '@/games/boxhockey/utils/physics'
-export { computeGoalWedges } from '@tastic/physics'
+export { computeGoalWedges, WEDGE_GAP_DEG } from '@/shared/rink/goalWedges'
 export { FRICTION_LEVELS, GOAL_LINE_STROKE_WIDTH, MAX_SPEED } from '@/games/boxhockey/constants/game'
 `
 // The pack's seat colors, read from src/pack.ts's seatColors (importing the pack would pull in every game's screens).
@@ -104,7 +104,7 @@ try {
       [y + height, 180, scores[0], p1],
       [y, 0, scores[1], p2]
     ]) {
-      for (const [i, w] of m.computeGoalWedges(5, base).entries()) out.push(`<path d="${arc(goalCX, cy, r, w.startAngle + 2.5, w.sweepAngle - 5)}" fill="none" stroke="${i < score ? color : line}" stroke-width="2.5" stroke-linecap="round"/>`)
+      for (const [i, w] of m.computeGoalWedges(5, base).entries()) out.push(`<path d="${arc(goalCX, cy, r, w.startAngle + m.WEDGE_GAP_DEG / 2, w.sweepAngle - m.WEDGE_GAP_DEG)}" fill="none" stroke="${i < score ? color : line}" stroke-width="2.5" stroke-linecap="round"/>`)
     }
     // Face-off circles at rest: the ring at its resting 0.3, 1.5 wide, and the small dot (0.08 of the radius).
     const fr = m.faceoffZoneRadius(board)
