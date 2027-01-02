@@ -274,6 +274,13 @@ Questions the notes left with Jay that `TODO.md` doesn't list. When one is answe
 - **Box Hockey's face-off card** says "your own half", which hud's README keeps for two-player cards (`how-to-play.md`).
 - **Disc Hockey and pass and play:** left off, and put to Jay as a question (`package-releases.md`).
 
+## Sounds
+
+- **The match sounds are PuckTastic's own set** (Jay, 2027-01-01, picked by ear): clear ringing notes and clicks off the boards, "Ice", 12 dB quieter than what they replaced, which Jay called "overly loud". HexFleet's lighter touch is the reference. DuelTastic has its own set, so the two no longer share a win or a tap.
+- The level is in the files, and nothing in the code turns them up or down. Draw a new one as quiet: about -43 LUFS for a bounce or a tap, -38 for a goal or GO, -34 for a win (the loudest 400 ms).
+- They're drawn in code, with nothing to license, by `~/Developer/Sounds/audition-2027-01/generate.mjs` (only on Jay's Mac, not in git).
+- Button presses aren't these: they're `@tastic/shell`'s.
+
 ## Asking for a rating
 
 `@rific/review-prompt` asks for a store rating after three good moments, three days after the first launch, once a version and 120 days apart. Not released yet, and not seen in a build of this app.
